@@ -101,7 +101,7 @@
         <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-300 flex items-center justify-center text-xl shadow-lg">🏃</span>
         <div class="leading-tight text-left hidden sm:block">
           <div class="font-black text-base tracking-wide">派對狂奔王</div>
-          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v2.1 雙端同步畫面</div>
+          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v3.0 全網路通用版</div>
         </div>
       </button>
       <span id="hdr-room" class="hidden px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-widest"></span>
@@ -440,14 +440,21 @@
     }
 
     const MQTT_BROKERS = [
+      'wss://mqtt.eclipseprojects.io/mqtt',
       'wss://broker.emqx.io:8084/mqtt',
       'wss://broker.hivemq.com:8884/mqtt'
     ];
+    const NTFY_BASE = 'https://ntfy.sh/';
+    function ntfyTopic(code, role) {
+      return 'partyrun-tw-v3-' + code + '-' + role;
+    }
 
     function cleanNet() {
       if (app.bc) { try { app.bc.close(); } catch (_) {} app.bc = null; }
       if (app.mqttClient) { try { app.mqttClient.end(true); } catch (_) {} app.mqttClient = null; }
+      if (app.sse) { try { app.sse.close(); } catch (_) {} app.sse = null; }
       app.mqttReady = false;
+      app.transport = null; // 'mqtt' | 'https'
     }
 
     function topicHost(code) { return 'partyrun/tw/v2/' + code + '/host'; }
@@ -512,27 +519,90 @@
       });
     }
 
+    function connectHttpsFallback(code, role, onOpen, onMsg, onFail) {
+      if (typeof EventSource === 'undefined' || typeof fetch === 'undefined') {
+        onFail('瀏覽器不支援 HTTPS 備援連線');
+        return;
+      }
+      try {
+        const es = new EventSource(NTFY_BASE + ntfyTopic(code, role) + '/sse');
+        app.sse = es;
+        let ready = false;
+        const t = setTimeout(() => {
+          if (!ready) { try { es.close(); } catch (_) {} onFail('HTTPS 443 備援連線逾時'); }
+        }, 5500);
+        es.onopen = () => {
+          if (ready) return;
+          ready = true;
+          clearTimeout(t);
+          app.transport = 'https';
+          onOpen();
+        };
+        es.onmessage = (ev) => {
+          try {
+            const outer = JSON.parse(ev.data);
+            if (outer && outer.event === 'message' && outer.message) {
+              const data = JSON.parse(outer.message);
+              onMsg(data);
+            }
+          } catch (_) {}
+        };
+        es.onerror = () => {
+          if (!ready) {
+            clearTimeout(t);
+            try { es.close(); } catch (_) {}
+            onFail('目前網路封鎖即時連線');
+          }
+        };
+      } catch (_) {
+        onFail('無法建立 HTTPS 連線');
+      }
+    }
+
+    function httpsPublish(code, role, payload) {
+      try {
+        fetch(NTFY_BASE + ntfyTopic(code, role), {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
     function startHostNet(code) {
       cleanNet();
       setupBC(code, true);
-      $('lobby-net-status').textContent = '⏳ 正在連線跨電信雲端伺服器…';
+      $('lobby-net-status').textContent = '⏳ 正在連線全網路通用伺服器（443 埠）…';
       connectMqtt(
         0,
         (client) => {
+          app.transport = 'mqtt';
           client.subscribe(topicHost(code), () => {
-            $('lobby-net-status').textContent = '✅ 跨手機雲端連線已就緒（4G/5G/Wi-Fi 通用）';
+            $('lobby-net-status').textContent = '✅ 全網路連線就緒（Wi-Fi／4G／5G 通用）';
           });
         },
         (_topic, data) => onHostMsg(data, { type: 'mqtt' }),
         () => {
-          $('lobby-net-status').textContent = '⚠️ 雲端連線失敗，請檢查網路或改連手機熱點';
+          $('lobby-net-status').textContent = '⏳ 切換至 HTTPS 443 防火牆穿透模式…';
+          connectHttpsFallback(
+            code,
+            'host',
+            () => {
+              $('lobby-net-status').textContent = '✅ HTTPS 穿透連線就緒（Wi-Fi／4G／5G 通用）';
+            },
+            (data) => onHostMsg(data, { type: 'https' }),
+            () => {
+              $('lobby-net-status').textContent = '⚠️ 此 Wi-Fi 封鎖所有外部即時連線，請改用手機熱點';
+            }
+          );
         }
       );
     }
 
     function bcast(msg) {
-      if (app.mqttClient && app.mqttReady && app.roomCode) {
+      if (app.transport === 'mqtt' && app.mqttClient && app.mqttReady && app.roomCode) {
         try { app.mqttClient.publish(topicPlayers(app.roomCode), JSON.stringify(msg)); } catch (_) {}
+      } else if (app.transport === 'https' && app.roomCode) {
+        httpsPublish(app.roomCode, 'players', msg);
       }
       if (app.bc) {
         try { app.bc.postMessage({ ...msg, _to: 'player' }); } catch (_) {}
@@ -617,8 +687,10 @@
       };
       const sendJoin = () => {
         const msg = { type: 'join', pid, name: nm, _to: 'host' };
-        if (app.mqttClient && app.mqttReady) {
+        if (app.transport === 'mqtt' && app.mqttClient && app.mqttReady) {
           try { app.mqttClient.publish(topicHost(clean), JSON.stringify(msg)); } catch (_) {}
+        } else if (app.transport === 'https') {
+          httpsPublish(clean, 'host', msg);
         }
         if (app.bc) {
           try { app.bc.postMessage(msg); } catch (_) {}
@@ -634,31 +706,47 @@
         }
       }, 9000);
 
+      const handleIncoming = (data) => {
+        if (data && data._targetPid && data._targetPid !== app.me.id) return;
+        if (!joined) {
+          joined = true;
+          clearTimeout(failTimer);
+          resetBtn();
+          $('join-err').classList.add('hidden');
+        }
+        onPlayerMsg(data);
+      };
+
       connectMqtt(
         0,
         (client) => {
+          app.transport = 'mqtt';
           client.subscribe(topicPlayers(clean), () => {
-            showJoinErr('已連上雲端，正在進入房間 ' + clean + '…');
+            showJoinErr('已連上全網路伺服器，正在進入房間 ' + clean + '…');
             sendJoin();
             setTimeout(() => { if (!joined) sendJoin(); }, 1500);
           });
         },
-        (_topic, data) => {
-          if (data && data._targetPid && data._targetPid !== app.me.id) return;
-          if (!joined) {
-            joined = true;
-            clearTimeout(failTimer);
-            resetBtn();
-            $('join-err').classList.add('hidden');
-          }
-          onPlayerMsg(data);
-        },
-        (reason) => {
-          if (!joined) {
-            clearTimeout(failTimer);
-            resetBtn();
-            showJoinErr('連線失敗：' + reason + '，請確認網路正常後再試。');
-          }
+        (_topic, data) => handleIncoming(data),
+        () => {
+          showJoinErr('切換至 HTTPS 443 防火牆穿透模式…');
+          connectHttpsFallback(
+            clean,
+            'players',
+            () => {
+              showJoinErr('已透過 HTTPS 穿透連線，正在進入房間 ' + clean + '…');
+              sendJoin();
+              setTimeout(() => { if (!joined) sendJoin(); }, 1500);
+            },
+            (data) => handleIncoming(data),
+            (reason) => {
+              if (!joined) {
+                clearTimeout(failTimer);
+                resetBtn();
+                showJoinErr('連線失敗：' + reason + '，請改連手機熱點再試。');
+              }
+            }
+          );
         }
       );
     }
@@ -679,8 +767,10 @@
         SFX.jump();
       }
       const msg = { type: 'input', pid: app.me.id, action, _to: 'host' };
-      if (app.mqttClient && app.mqttReady && app.roomCode) {
+      if (app.transport === 'mqtt' && app.mqttClient && app.mqttReady && app.roomCode) {
         try { app.mqttClient.publish(topicHost(app.roomCode), JSON.stringify(msg)); } catch (_) {}
+      } else if (app.transport === 'https' && app.roomCode) {
+        httpsPublish(app.roomCode, 'host', msg);
       }
       if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
     }
@@ -1055,7 +1145,8 @@
       update(dt);
       draw();
 
-      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > 90) {
+      const syncInterval = app.transport === 'https' ? 240 : 90;
+      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > syncInterval) {
         syncLobby();
         lastSyncTs = ts;
       }
