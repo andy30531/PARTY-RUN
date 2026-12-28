@@ -6,7 +6,7 @@
   <title>派對狂奔王 PartyRun｜TV 投影 × 手機連線競速跑步遊戲</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
@@ -101,7 +101,7 @@
         <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-300 flex items-center justify-center text-xl shadow-lg">🏃</span>
         <div class="leading-tight text-left hidden sm:block">
           <div class="font-black text-base tracking-wide">派對狂奔王</div>
-          <div class="text-[11px] text-slate-300 font-semibold">PartyRun Stadium</div>
+          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v3.3 全場總覽版</div>
         </div>
       </button>
       <span id="hdr-room" class="hidden px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-widest"></span>
@@ -161,6 +161,9 @@
       <div id="best-record-bar" class="text-xs text-slate-300 font-bold bg-white/5 border border-white/10 rounded-full px-4 py-1.5">
         🏅 個人最佳紀錄：尚未挑戰
       </div>
+      <div class="text-[11px] text-slate-400/90 font-semibold tracking-wide">
+        版本 v3.3（全跑道總覽・全網路通用・雙端同步畫面）
+      </div>
     </section>
 
     <!-- ==================== HOST LOBBY ==================== -->
@@ -202,33 +205,33 @@
       </div>
     </section>
 
-    <!-- ==================== RACE STAGE (CANVAS) ==================== -->
-    <section id="view-race" class="hidden flex-1 flex flex-col gap-3">
-      <!-- Live Race HUD -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span id="race-dist-badge" class="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black">100M</span>
-          <span id="race-timer" class="px-3 py-1 rounded-full bg-slate-900/80 border border-white/15 text-white font-mono font-black text-sm">00.00s</span>
-          <span id="race-speed-badge" class="px-3 py-1 rounded-full bg-teal-500/20 border border-teal-400/35 text-teal-200 text-xs font-bold">0.0 m/s</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span id="race-combo-badge" class="hidden px-3 py-1 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-200 text-xs font-black">🔥 x2 連擊</span>
-          <button id="btn-race-restart" class="btn-3d px-3 py-1.5 rounded-xl glass hover:bg-white/15 text-xs font-bold">🔄 重跑</button>
-          <button id="btn-race-exit" class="btn-3d px-3 py-1.5 rounded-xl bg-white/8 hover:bg-rose-500/30 text-xs font-bold text-slate-300">離開</button>
-        </div>
-      </div>
-
-      <!-- Canvas Wrapper -->
-      <div id="canvas-wrap" class="relative w-full flex-1 min-h-[280px] sm:min-h-[340px] rounded-3xl overflow-hidden border-2 border-white/15 shadow-2xl bg-[#0e1726]">
+    <!-- ==================== RACE STAGE (FULL-SCREEN CANVAS) ==================== -->
+    <section id="view-race" class="hidden fixed inset-0 w-screen h-[100dvh] flex flex-col bg-[#0b132b] overflow-hidden z-20">
+      <!-- Full-screen Canvas Wrapper -->
+      <div id="canvas-wrap" class="relative w-full flex-1 min-h-0 overflow-hidden bg-[#0e1726]">
         <canvas id="game-canvas" class="block w-full h-full"></canvas>
+
+        <!-- Floating Top Broadcast HUD -->
+        <div class="absolute top-0 left-0 right-0 p-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div class="flex items-center gap-2 pointer-events-auto">
+            <span id="race-dist-badge" class="px-3 py-1 rounded-full bg-amber-400/90 text-slate-950 text-xs sm:text-sm font-black shadow-lg">100M</span>
+            <span id="race-timer" class="px-3 py-1 rounded-full bg-slate-950/75 border border-white/20 text-white font-mono font-black text-sm sm:text-base shadow-lg">00.00s</span>
+            <span id="race-speed-badge" class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-teal-400/40 text-teal-200 text-xs font-bold">0.0 m/s</span>
+            <span id="race-combo-badge" class="hidden px-2.5 py-1 rounded-full bg-rose-500/85 text-white text-xs font-black shadow-lg">🔥 x2</span>
+          </div>
+          <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-race-restart" class="btn-3d px-3 py-1.5 rounded-full bg-slate-950/70 border border-white/20 hover:bg-white/20 text-xs font-bold">🔄 重跑</button>
+            <button id="btn-race-exit" class="btn-3d px-3 py-1.5 rounded-full bg-slate-950/70 border border-white/20 hover:bg-rose-500/60 text-xs font-bold text-slate-200">離開</button>
+          </div>
+        </div>
 
         <!-- Countdown Overlay -->
         <div id="countdown-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-black/35 pointer-events-none">
-          <div id="countdown-text" class="text-7xl sm:text-9xl font-black text-amber-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.8)]">3</div>
+          <div id="countdown-text" class="text-8xl sm:text-[10rem] font-black text-amber-300 drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)]">3</div>
         </div>
 
         <!-- Finish Results Modal Overlay -->
-        <div id="finish-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+        <div id="finish-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 z-30">
           <div class="animate-pop w-full max-w-md glass rounded-3xl p-6 text-center border border-amber-400/40 shadow-2xl">
             <div class="text-4xl mb-1">🏆</div>
             <h2 id="finish-title" class="text-2xl sm:text-3xl font-black text-amber-300">完賽成績！</h2>
@@ -242,19 +245,19 @@
         </div>
       </div>
 
-      <!-- On-screen Touch / Mouse Controls (Solo mode) -->
-      <div id="solo-controls" class="grid grid-cols-12 gap-2.5 sm:gap-3 pt-1">
-        <button id="btn-foot-l" class="foot-btn col-span-5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 border-b-4 border-blue-900 font-black text-xl sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
+      <!-- Compact Full-Width Bottom Controls -->
+      <div id="solo-controls" class="grid grid-cols-12 gap-2 px-2.5 py-2.5 bg-[#0b132b]/95 border-t border-white/10 shrink-0">
+        <button id="btn-foot-l" class="foot-btn col-span-5 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 border-b-4 border-blue-900 font-black text-lg sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
           <span>⬅️ 左腳</span>
-          <span class="text-[11px] font-bold opacity-80 mt-0.5">鍵盤 A / ←</span>
+          <span class="text-[10px] font-bold opacity-80 hidden sm:inline">鍵盤 A / ←</span>
         </button>
-        <button id="btn-jump" class="foot-btn col-span-2 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-b-4 border-orange-900 text-slate-950 font-black text-sm sm:text-lg shadow-lg flex flex-col items-center justify-center leading-tight">
+        <button id="btn-jump" class="foot-btn col-span-2 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-b-4 border-orange-900 text-slate-950 font-black text-sm sm:text-lg shadow-lg flex flex-col items-center justify-center leading-tight">
           <span>⬆️ 跳</span>
-          <span class="text-[10px] font-bold opacity-80 mt-0.5">Space</span>
+          <span class="text-[9px] font-bold opacity-80 hidden sm:inline">Space</span>
         </button>
-        <button id="btn-foot-r" class="foot-btn col-span-5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 border-b-4 border-pink-900 font-black text-xl sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
+        <button id="btn-foot-r" class="foot-btn col-span-5 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 border-b-4 border-pink-900 font-black text-lg sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
           <span>右腳 ➡️</span>
-          <span class="text-[11px] font-bold opacity-80 mt-0.5">鍵盤 D / →</span>
+          <span class="text-[10px] font-bold opacity-80 hidden sm:inline">鍵盤 D / →</span>
         </button>
       </div>
     </section>
@@ -278,34 +281,39 @@
     </section>
 
     <!-- ==================== PHONE CONTROLLER ==================== -->
-    <section id="view-ctrl" class="hidden flex-1 flex flex-col justify-between max-w-md mx-auto w-full gap-4 py-2">
-      <div class="glass rounded-2xl p-3.5 flex items-center justify-between">
+    <section id="view-ctrl" class="hidden fixed inset-0 w-screen h-[100dvh] flex flex-col justify-between gap-2 p-2 bg-[#0b132b] z-20">
+      <div class="glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between">
         <div>
-          <div id="ctrl-player-name" class="font-black text-lg">選手</div>
-          <div id="ctrl-status" class="text-xs text-teal-300 font-bold">等待鳴槍起跑…</div>
+          <div id="ctrl-player-name" class="font-black text-base leading-tight">選手</div>
+          <div id="ctrl-status" class="text-[11px] text-teal-300 font-bold">等待鳴槍起跑…</div>
         </div>
         <div class="text-right">
-          <div class="text-[10px] font-bold text-slate-400">距離進度</div>
-          <div id="ctrl-dist" class="font-black text-xl text-amber-300">0%</div>
+          <div class="text-[10px] font-bold text-slate-400">名次／進度</div>
+          <div id="ctrl-dist" class="font-black text-lg text-amber-300">0%</div>
         </div>
       </div>
 
-      <div class="flex-1 flex flex-col justify-center gap-3">
-        <button id="ctrl-jump" class="foot-btn w-full py-5 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 border-b-4 border-orange-800 text-slate-950 font-black text-2xl shadow-xl">
+      <!-- Live synchronized mini race track for friend's phone -->
+      <div id="ctrl-canvas-wrap" class="relative w-full flex-1 min-h-[240px] rounded-2xl overflow-hidden border-2 border-white/15 shadow-xl bg-[#0e1726]">
+        <canvas id="ctrl-canvas" class="block w-full h-full"></canvas>
+      </div>
+
+      <div class="flex flex-col gap-2 shrink-0">
+        <button id="ctrl-jump" class="foot-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 border-b-4 border-orange-800 text-slate-950 font-black text-xl shadow-xl">
           ⬆️ 跳躍跨欄！
         </button>
-        <div class="grid grid-cols-2 gap-3 flex-1 min-h-[210px]">
-          <button id="ctrl-left" class="foot-btn rounded-3xl bg-gradient-to-b from-sky-400 to-blue-700 border-b-8 border-blue-950 font-black text-3xl shadow-xl flex flex-col items-center justify-center gap-1">
+        <div class="grid grid-cols-2 gap-2 min-h-[118px]">
+          <button id="ctrl-left" class="foot-btn rounded-3xl bg-gradient-to-b from-sky-400 to-blue-700 border-b-8 border-blue-950 font-black text-2xl shadow-xl flex flex-col items-center justify-center gap-0.5">
             <span>⬅️</span>
             <span>左腳</span>
           </button>
-          <button id="ctrl-right" class="foot-btn rounded-3xl bg-gradient-to-b from-rose-400 to-pink-700 border-b-8 border-pink-950 font-black text-3xl shadow-xl flex flex-col items-center justify-center gap-1">
+          <button id="ctrl-right" class="foot-btn rounded-3xl bg-gradient-to-b from-rose-400 to-pink-700 border-b-8 border-pink-950 font-black text-2xl shadow-xl flex flex-col items-center justify-center gap-0.5">
             <span>➡️</span>
             <span>右腳</span>
           </button>
         </div>
-        <div class="text-center text-xs text-slate-300 font-bold">
-          💡 訣竅：<span class="text-amber-300">左右交替快按</span>速度最快，連按同腳會小踉蹌喔！
+        <div class="text-center text-[11px] text-slate-300 font-bold pb-0.5">
+          💡 左右交替快按加速，整個賽道從起點到終點一目了然！
         </div>
       </div>
     </section>
@@ -386,6 +394,18 @@
       ['view-landing','view-lobby','view-race','view-join','view-ctrl'].forEach((v) => {
         $(v).classList.toggle('hidden', v !== id);
       });
+      const hdr = document.querySelector('header');
+      if (hdr) hdr.classList.toggle('hidden', id === 'view-race' || id === 'view-ctrl');
+      const main = document.querySelector('main');
+      if (main) {
+        if (id === 'view-race') {
+          main.className = 'flex-1 flex flex-col w-full p-0 m-0';
+        } else if (id === 'view-ctrl') {
+          main.className = 'flex-1 flex flex-col w-full p-2 m-0';
+        } else {
+          main.className = 'flex-1 flex flex-col w-full max-w-6xl mx-auto px-4 pb-5';
+        }
+      }
     }
 
     // ==================== AUDIO ====================
@@ -434,13 +454,26 @@
       return s;
     }
 
+    const MQTT_BROKERS = [
+      'wss://mqtt.eclipseprojects.io/mqtt',
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt'
+    ];
+    const NTFY_BASE = 'https://ntfy.sh/';
+    function ntfyTopic(code, role) {
+      return 'partyrun-tw-v3-' + code + '-' + role;
+    }
+
     function cleanNet() {
       if (app.bc) { try { app.bc.close(); } catch (_) {} app.bc = null; }
-      if (app.hostConn) { try { app.hostConn.close(); } catch (_) {} app.hostConn = null; }
-      Object.values(app.conns).forEach((c) => { try { c.close(); } catch (_) {} });
-      app.conns = {};
-      if (app.peer) { try { app.peer.destroy(); } catch (_) {} app.peer = null; }
+      if (app.mqttClient) { try { app.mqttClient.end(true); } catch (_) {} app.mqttClient = null; }
+      if (app.sse) { try { app.sse.close(); } catch (_) {} app.sse = null; }
+      app.mqttReady = false;
+      app.transport = null; // 'mqtt' | 'https'
     }
+
+    function topicHost(code) { return 'partyrun/tw/v2/' + code + '/host'; }
+    function topicPlayers(code) { return 'partyrun/tw/v2/' + code + '/players'; }
 
     function setupBC(code, isHost) {
       if (typeof BroadcastChannel === 'undefined') return;
@@ -455,59 +488,155 @@
       } catch (_) {}
     }
 
-    function startHostNet(code) {
-      cleanNet();
-      setupBC(code, true);
-      $('lobby-net-status').textContent = '本機同步已就緒，正在啟用跨手機連線…';
-      if (typeof Peer === 'undefined') {
-        $('lobby-net-status').textContent = '離線／單機模式（可加 AI 或同分頁測試）';
+    function connectMqtt(brokerIdx, onOpen, onMsg, onFail) {
+      if (typeof mqtt === 'undefined') { onFail('元件未載入'); return; }
+      if (brokerIdx >= MQTT_BROKERS.length) { onFail('雲端中繼暫時無法連線'); return; }
+      let opened = false;
+      const clientId = 'pr-' + Math.random().toString(36).slice(2, 10);
+      let client;
+      try {
+        client = mqtt.connect(MQTT_BROKERS[brokerIdx], {
+          clientId,
+          clean: true,
+          connectTimeout: 5000,
+          reconnectPeriod: 2000
+        });
+      } catch (_) {
+        connectMqtt(brokerIdx + 1, onOpen, onMsg, onFail);
+        return;
+      }
+      app.mqttClient = client;
+      const fallbackTimer = setTimeout(() => {
+        if (!opened) {
+          try { client.end(true); } catch (_) {}
+          connectMqtt(brokerIdx + 1, onOpen, onMsg, onFail);
+        }
+      }, 5200);
+
+      client.on('connect', () => {
+        opened = true;
+        clearTimeout(fallbackTimer);
+        app.mqttReady = true;
+        onOpen(client);
+      });
+      client.on('message', (topic, payload) => {
+        try {
+          const data = JSON.parse(payload.toString());
+          onMsg(topic, data);
+        } catch (_) {}
+      });
+      client.on('error', () => {
+        if (!opened) {
+          clearTimeout(fallbackTimer);
+          try { client.end(true); } catch (_) {}
+          connectMqtt(brokerIdx + 1, onOpen, onMsg, onFail);
+        }
+      });
+    }
+
+    function connectHttpsFallback(code, role, onOpen, onMsg, onFail) {
+      if (typeof EventSource === 'undefined' || typeof fetch === 'undefined') {
+        onFail('瀏覽器不支援 HTTPS 備援連線');
         return;
       }
       try {
-        const peer = new Peer(PEER_PREFIX + code, {
-          debug: 0,
-          config: {
-            iceServers: [
-              { urls: 'stun:stun.l.google.com:19302' },
-              { urls: 'stun:stun1.l.google.com:19302' }
-            ]
+        const es = new EventSource(NTFY_BASE + ntfyTopic(code, role) + '/sse');
+        app.sse = es;
+        let ready = false;
+        const t = setTimeout(() => {
+          if (!ready) { try { es.close(); } catch (_) {} onFail('HTTPS 443 備援連線逾時'); }
+        }, 5500);
+        es.onopen = () => {
+          if (ready) return;
+          ready = true;
+          clearTimeout(t);
+          app.transport = 'https';
+          onOpen();
+        };
+        es.onmessage = (ev) => {
+          try {
+            const outer = JSON.parse(ev.data);
+            if (outer && outer.event === 'message' && outer.message) {
+              const data = JSON.parse(outer.message);
+              onMsg(data);
+            }
+          } catch (_) {}
+        };
+        es.onerror = () => {
+          if (!ready) {
+            clearTimeout(t);
+            try { es.close(); } catch (_) {}
+            onFail('目前網路封鎖即時連線');
           }
-        });
-        app.peer = peer;
-        peer.on('open', () => {
-          $('lobby-net-status').textContent = '✅ 跨手機 WebRTC 自動連線已就緒';
-        });
-        peer.on('connection', (conn) => {
-          conn.on('open', () => { app.conns[conn.peer] = conn; });
-          conn.on('data', (d) => onHostMsg(d, { type: 'peer', conn }));
-          conn.on('close', () => { delete app.conns[conn.peer]; });
-        });
-        peer.on('error', () => {
-          $('lobby-net-status').textContent = '⚠️ 目前網路擋住跨手機連線，請改連手機熱點或 4G/5G';
-        });
+        };
+      } catch (_) {
+        onFail('無法建立 HTTPS 連線');
+      }
+    }
+
+    function httpsPublish(code, role, payload) {
+      try {
+        fetch(NTFY_BASE + ntfyTopic(code, role), {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }).catch(() => {});
       } catch (_) {}
     }
 
+    function startHostNet(code) {
+      cleanNet();
+      setupBC(code, true);
+      $('lobby-net-status').textContent = '⏳ 正在連線全網路通用伺服器（443 埠）…';
+      connectMqtt(
+        0,
+        (client) => {
+          app.transport = 'mqtt';
+          client.subscribe(topicHost(code), () => {
+            $('lobby-net-status').textContent = '✅ 全網路連線就緒（Wi-Fi／4G／5G 通用）';
+          });
+        },
+        (_topic, data) => onHostMsg(data, { type: 'mqtt' }),
+        () => {
+          $('lobby-net-status').textContent = '⏳ 切換至 HTTPS 443 防火牆穿透模式…';
+          connectHttpsFallback(
+            code,
+            'host',
+            () => {
+              $('lobby-net-status').textContent = '✅ HTTPS 穿透連線就緒（Wi-Fi／4G／5G 通用）';
+            },
+            (data) => onHostMsg(data, { type: 'https' }),
+            () => {
+              $('lobby-net-status').textContent = '⚠️ 此 Wi-Fi 封鎖所有外部即時連線，請改用手機熱點';
+            }
+          );
+        }
+      );
+    }
+
     function bcast(msg) {
-      Object.values(app.conns).forEach((c) => { if (c && c.open) try { c.send(msg); } catch (_) {} });
-      if (app.bc) try { app.bc.postMessage({ ...msg, _to: 'player' }); } catch (_) {}
+      if (app.transport === 'mqtt' && app.mqttClient && app.mqttReady && app.roomCode) {
+        try { app.mqttClient.publish(topicPlayers(app.roomCode), JSON.stringify(msg)); } catch (_) {}
+      } else if (app.transport === 'https' && app.roomCode) {
+        httpsPublish(app.roomCode, 'players', msg);
+      }
+      if (app.bc) {
+        try { app.bc.postMessage({ ...msg, _to: 'player' }); } catch (_) {}
+      }
     }
 
     function onHostMsg(m, src) {
+      if (!m || !m.type) return;
       if (m.type === 'join') {
         if (app.runners.length >= 6) {
-          if (src.type === 'peer') src.conn.send({ type: 'err', msg: '跑道已滿（最多 6 人）' });
+          bcast({ type: 'err', _targetPid: m.pid, msg: '跑道已滿（最多 6 人）' });
           return;
         }
         let r = app.runners.find((x) => x.id === m.pid);
         if (!r) {
           r = makeRunner(m.pid, (m.name || '選手').slice(0, 8), app.runners.length, false, false);
-          r.peerId = src.type === 'peer' ? src.conn.peer : null;
           app.runners.push(r);
           toast(`🏃 ${r.name} 踏上第 ${r.lane + 1} 跑道！`);
           SFX.step(520);
-        } else if (src.type === 'peer') {
-          r.peerId = src.conn.peer;
         }
         renderLobbyPlayers();
         syncLobby();
@@ -521,22 +650,27 @@
     }
 
     function syncLobby() {
+      const order = app.runners.slice().sort((a, b) => (b.finished ? 10000 - (b.finishTime || 0) : b.posM) - (a.finished ? 10000 - (a.finishTime || 0) : a.posM));
       bcast({
         type: 'sync',
         phase: app.phase,
         distanceM: app.distanceM,
-        players: (() => {
-          const order = app.runners.slice().sort((a, b) => (b.finished ? 10000 - (b.finishTime || 0) : b.posM) - (a.finished ? 10000 - (a.finishTime || 0) : a.posM));
-          return app.runners.map((r) => ({
-            id: r.id,
-            posM: r.posM,
-            pct: Math.min(100, Math.round((r.posM / app.distanceM) * 100)),
-            rank: order.findIndex((x) => x.id === r.id) + 1,
-            total: app.runners.length,
-            finished: r.finished,
-            finishTime: r.finishTime
-          }));
-        })()
+        hurdles: app.hurdles.map((h) => h.posM),
+        players: app.runners.map((r) => ({
+          id: r.id,
+          name: r.name,
+          color: r.color,
+          lane: r.lane,
+          posM: Number(r.posM.toFixed(2)),
+          jumpY: Math.round(r.jumpY || 0),
+          stride: Number((r.stride || 0).toFixed(2)),
+          speed: Number((r.speed || 0).toFixed(1)),
+          pct: Math.min(100, Math.round((r.posM / app.distanceM) * 100)),
+          rank: order.findIndex((x) => x.id === r.id) + 1,
+          total: app.runners.length,
+          finished: r.finished,
+          finishTime: r.finishTime
+        }))
       });
     }
 
@@ -554,38 +688,82 @@
       }
       app.me.id = pid;
       app.me.name = nm;
-      $('join-err').classList.add('hidden');
+      const btn = $('btn-join-go');
+      btn.disabled = true;
+      btn.textContent = '連線中…';
+      showJoinErr('⏳ 正在透過雲端連線到房號 ' + clean + '…');
       cleanNet();
       setupBC(clean, false);
 
-      let connected = false;
+      let joined = false;
+      const resetBtn = () => {
+        btn.disabled = false;
+        btn.textContent = '上跑道！ →';
+      };
       const sendJoin = () => {
         const msg = { type: 'join', pid, name: nm, _to: 'host' };
-        if (app.hostConn && app.hostConn.open) try { app.hostConn.send(msg); } catch (_) {}
-        if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
+        if (app.transport === 'mqtt' && app.mqttClient && app.mqttReady) {
+          try { app.mqttClient.publish(topicHost(clean), JSON.stringify(msg)); } catch (_) {}
+        } else if (app.transport === 'https') {
+          httpsPublish(clean, 'host', msg);
+        }
+        if (app.bc) {
+          try { app.bc.postMessage(msg); } catch (_) {}
+        }
       };
-      setTimeout(() => { if (!connected) sendJoin(); }, 150);
 
-      if (typeof Peer !== 'undefined') {
-        try {
-          const peer = new Peer({
-            debug: 0,
-            config: {
-              iceServers: [
-                { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' }
-              ]
+      setTimeout(() => { if (!joined) sendJoin(); }, 150);
+
+      const failTimer = setTimeout(() => {
+        if (!joined) {
+          resetBtn();
+          showJoinErr('連線逾時：房主沒有回應房號 ' + clean + '。請確認開房螢幕停在同一個房號且顯示「✅ 跨手機雲端連線已就緒」。');
+        }
+      }, 9000);
+
+      const handleIncoming = (data) => {
+        if (data && data._targetPid && data._targetPid !== app.me.id) return;
+        if (!joined) {
+          joined = true;
+          clearTimeout(failTimer);
+          resetBtn();
+          $('join-err').classList.add('hidden');
+        }
+        onPlayerMsg(data);
+      };
+
+      connectMqtt(
+        0,
+        (client) => {
+          app.transport = 'mqtt';
+          client.subscribe(topicPlayers(clean), () => {
+            showJoinErr('已連上全網路伺服器，正在進入房間 ' + clean + '…');
+            sendJoin();
+            setTimeout(() => { if (!joined) sendJoin(); }, 1500);
+          });
+        },
+        (_topic, data) => handleIncoming(data),
+        () => {
+          showJoinErr('切換至 HTTPS 443 防火牆穿透模式…');
+          connectHttpsFallback(
+            clean,
+            'players',
+            () => {
+              showJoinErr('已透過 HTTPS 穿透連線，正在進入房間 ' + clean + '…');
+              sendJoin();
+              setTimeout(() => { if (!joined) sendJoin(); }, 1500);
+            },
+            (data) => handleIncoming(data),
+            (reason) => {
+              if (!joined) {
+                clearTimeout(failTimer);
+                resetBtn();
+                showJoinErr('連線失敗：' + reason + '，請改連手機熱點再試。');
+              }
             }
-          });
-          app.peer = peer;
-          peer.on('open', () => {
-            const c = peer.connect(PEER_PREFIX + clean, { reliable: true });
-            app.hostConn = c;
-            c.on('open', sendJoin);
-            c.on('data', (d) => { connected = true; onPlayerMsg(d); });
-          });
-        } catch (_) {}
-      }
+          );
+        }
+      );
     }
 
     function showJoinErr(t) {
@@ -604,7 +782,11 @@
         SFX.jump();
       }
       const msg = { type: 'input', pid: app.me.id, action, _to: 'host' };
-      if (app.hostConn && app.hostConn.open) try { app.hostConn.send(msg); } catch (_) {}
+      if (app.transport === 'mqtt' && app.mqttClient && app.mqttReady && app.roomCode) {
+        try { app.mqttClient.publish(topicHost(app.roomCode), JSON.stringify(msg)); } catch (_) {}
+      } else if (app.transport === 'https' && app.roomCode) {
+        httpsPublish(app.roomCode, 'host', msg);
+      }
       if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
     }
 
@@ -628,7 +810,146 @@
         };
         $('ctrl-status').textContent = statusMap[m.phase] || '';
         updateCtrlHints();
+        drawCtrlTrack(m);
       }
+    }
+
+    let ctrlCamM = 0;
+    function drawCtrlTrack(m) {
+      const c = $('ctrl-canvas');
+      const wrap = $('ctrl-canvas-wrap');
+      if (!c || !wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = rect.width;
+      const h = rect.height;
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+      }
+      const g = c.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+
+      const players = m.players || [];
+      const distM = m.distanceM || 100;
+      const padL = 22;
+      const padR = 26;
+      const toX = (pos) => padL + (pos / Math.max(1, distM)) * (w - padL - padR);
+
+      // Sky
+      const skyH = h * 0.24;
+      g.fillStyle = '#0f203d';
+      g.fillRect(0, 0, w, skyH);
+
+      // Track
+      const trackTop = skyH;
+      const trackH = h - skyH - 16;
+      const laneCount = Math.max(2, players.length);
+      const laneH = trackH / laneCount;
+      g.fillStyle = '#c2410c';
+      g.fillRect(0, trackTop, w, trackH);
+
+      for (let i = 0; i < laneCount; i++) {
+        const ly = trackTop + i * laneH;
+        if (i % 2 === 1) {
+          g.fillStyle = 'rgba(0,0,0,0.08)';
+          g.fillRect(0, ly, w, laneH);
+        }
+        g.strokeStyle = 'rgba(255,255,255,0.55)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(0, ly);
+        g.lineTo(w, ly);
+        g.stroke();
+      }
+
+      // Distance labels
+      g.fillStyle = 'rgba(255,255,255,0.8)';
+      g.font = 'bold 10px sans-serif';
+      const ctrlStep = distM <= 100 ? 20 : (distM <= 200 ? 50 : 100);
+      for (let d = 0; d <= distM; d += ctrlStep) {
+        const x = toX(d);
+        if (x < -20 || x > w + 20) continue;
+        g.strokeStyle = 'rgba(255,255,255,0.16)';
+        g.beginPath();
+        g.moveTo(x, trackTop);
+        g.lineTo(x, trackTop + trackH);
+        g.stroke();
+        g.fillText(d + 'm', x + 2, h - 4);
+      }
+
+      // Finish line
+      const fx = toX(distM);
+      if (fx > -10 && fx < w + 20) {
+        for (let y = trackTop; y < trackTop + trackH; y += 7) {
+          const odd = Math.floor((y - trackTop) / 7) % 2 === 0;
+          g.fillStyle = odd ? '#fff' : '#0f172a';
+          g.fillRect(fx, y, 6, 7);
+          g.fillStyle = odd ? '#0f172a' : '#fff';
+          g.fillRect(fx + 6, y, 6, 7);
+        }
+      }
+
+      // Hurdles
+      (m.hurdles || []).forEach((hp) => {
+        const x = toX(hp);
+        if (x < -15 || x > w + 15) return;
+        for (let i = 0; i < laneCount; i++) {
+          const by = trackTop + (i + 0.85) * laneH;
+          g.fillStyle = '#fff';
+          g.fillRect(x - 2, by - 14, 4, 14);
+          g.fillStyle = '#ef4444';
+          g.fillRect(x - 3, by - 14, 6, 4);
+        }
+      });
+
+      // Runners
+      players.forEach((p, idx) => {
+        const isMe = p.id === app.me.id;
+        const lane = typeof p.lane === 'number' ? p.lane : idx;
+        const x = toX(p.posM);
+        const by = trackTop + (lane + 0.86) * laneH;
+        const y = by - (p.jumpY || 0) * 0.35;
+        const swing = Math.sin(p.stride || 0) * ((p.speed || 0) > 0.5 ? 6 : 0.5);
+
+        g.fillStyle = 'rgba(0,0,0,0.3)';
+        g.beginPath();
+        g.ellipse(x, by + 1, 8, 3, 0, 0, Math.PI * 2);
+        g.fill();
+
+        g.save();
+        g.translate(x, y);
+        g.strokeStyle = '#0f172a';
+        g.lineWidth = 3;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(0, -9); g.lineTo(-swing, 0);
+        g.moveTo(0, -9); g.lineTo(swing, 0);
+        g.stroke();
+
+        g.fillStyle = p.color || (isMe ? '#38bdf8' : '#f97316');
+        g.beginPath();
+        g.roundRect(-5, -20, 10, 12, 4);
+        g.fill();
+
+        g.fillStyle = '#fde68a';
+        g.beginPath();
+        g.arc(0, -25, 5.5, 0, Math.PI * 2);
+        g.fill();
+
+        if (isMe) {
+          g.fillStyle = '#facc15';
+          g.fillRect(-5.5, -28, 11, 2.5);
+        }
+        g.restore();
+
+        g.font = isMe ? 'bold 10px sans-serif' : '9px sans-serif';
+        g.textAlign = 'center';
+        g.fillStyle = isMe ? '#fef08a' : '#fff';
+        g.fillText(p.name || '', x, y - 33);
+      });
     }
 
     // ==================== RUNNER FACTORY & TRACK ====================
@@ -788,6 +1109,7 @@
 
       showView('view-race');
       resizeCanvas();
+      setTimeout(resizeCanvas, 60);
       SFX.cd();
       syncLobby();
 
@@ -836,7 +1158,8 @@
       update(dt);
       draw();
 
-      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > 260) {
+      const syncInterval = app.transport === 'https' ? 240 : 90;
+      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > syncInterval) {
         syncLobby();
         lastSyncTs = ts;
       }
@@ -985,15 +1308,10 @@
       if (!ctx) return;
       ctx.clearRect(0, 0, cw, ch);
 
-      // Camera smoothly follows the player's controlled character all the way to the finish line
-      const localRunner = app.runners.find((r) => r.isLocal);
-      const focusM = localRunner ? localRunner.posM : app.runners.reduce((mx, r) => Math.max(mx, r.posM), 0);
-      const viewSpanM = 40; // meters visible across screen width
-      const anchorRatio = localRunner ? 0.34 : 0.6;
-      const targetCamM = Math.max(0, Math.min(app.distanceM - viewSpanM + 10, focusM - viewSpanM * anchorRatio));
-      app.camM += (targetCamM - app.camM) * 0.16;
-      const camStartM = app.camM;
-      const mToX = (m) => ((m - camStartM) / viewSpanM) * (cw - 80) + 52;
+      // Fixed full-track overview: entire race (0m start line to finish tape) fits on screen so no runner ever leaves view
+      const padL = Math.max(32, Math.min(54, cw * 0.05));
+      const padR = Math.max(36, Math.min(58, cw * 0.055));
+      const mToX = (m) => padL + (m / Math.max(1, app.distanceM)) * (cw - padL - padR);
 
       // Sky & Stadium Stands
       const skyH = ch * 0.28;
@@ -1058,7 +1376,8 @@
       // Distance Markers
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.font = 'bold 11px sans-serif';
-      for (let m = 0; m <= app.distanceM; m += 10) {
+      const markerStep = app.distanceM <= 100 ? 10 : (app.distanceM <= 200 ? 25 : 50);
+      for (let m = 0; m <= app.distanceM; m += markerStep) {
         const x = mToX(m);
         if (x < -30 || x > cw + 30) continue;
         ctx.strokeStyle = 'rgba(255,255,255,0.18)';
@@ -1178,10 +1497,10 @@
         ctx.restore();
 
         // Name tag
-        ctx.font = 'bold 11px sans-serif';
+        ctx.font = 'bold 13px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = r.isLocal ? '#fef08a' : '#ffffff';
-        ctx.fillText(r.name, x, y - 53);
+        ctx.fillText(r.name, x, y - 55);
       });
 
       // Floating callouts
@@ -1189,15 +1508,16 @@
         const x = mToX(f.posM);
         const y = trackTop + (f.lane + 0.35) * laneH - (1 - f.life / f.maxLife) * 28;
         ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
-        ctx.font = 'bold 13px sans-serif';
+        ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = f.color;
         ctx.fillText(f.text, x, y);
         ctx.globalAlpha = 1;
       });
+
     }
 
-    // ==================== LOBBY RENDERING ====================
+    // ==================== LOBBY RENDERING    // ==================== LOBBY RENDERING ====================
     function openHostLobby() {
       app.role = 'host';
       app.phase = 'lobby';
