@@ -6,7 +6,7 @@
   <title>派對狂奔王 PartyRun｜TV 投影 × 手機連線競速跑步遊戲</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
@@ -101,7 +101,7 @@
         <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-300 flex items-center justify-center text-xl shadow-lg">🏃</span>
         <div class="leading-tight text-left hidden sm:block">
           <div class="font-black text-base tracking-wide">派對狂奔王</div>
-          <div class="text-[11px] text-slate-300 font-semibold">PartyRun Stadium</div>
+          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v2.1 雙端同步畫面</div>
         </div>
       </button>
       <span id="hdr-room" class="hidden px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-widest"></span>
@@ -278,34 +278,39 @@
     </section>
 
     <!-- ==================== PHONE CONTROLLER ==================== -->
-    <section id="view-ctrl" class="hidden flex-1 flex flex-col justify-between max-w-md mx-auto w-full gap-4 py-2">
-      <div class="glass rounded-2xl p-3.5 flex items-center justify-between">
+    <section id="view-ctrl" class="hidden flex-1 flex flex-col justify-between max-w-md mx-auto w-full gap-2.5 py-1">
+      <div class="glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between">
         <div>
-          <div id="ctrl-player-name" class="font-black text-lg">選手</div>
-          <div id="ctrl-status" class="text-xs text-teal-300 font-bold">等待鳴槍起跑…</div>
+          <div id="ctrl-player-name" class="font-black text-base leading-tight">選手</div>
+          <div id="ctrl-status" class="text-[11px] text-teal-300 font-bold">等待鳴槍起跑…</div>
         </div>
         <div class="text-right">
-          <div class="text-[10px] font-bold text-slate-400">距離進度</div>
-          <div id="ctrl-dist" class="font-black text-xl text-amber-300">0%</div>
+          <div class="text-[10px] font-bold text-slate-400">名次／進度</div>
+          <div id="ctrl-dist" class="font-black text-lg text-amber-300">0%</div>
         </div>
       </div>
 
-      <div class="flex-1 flex flex-col justify-center gap-3">
-        <button id="ctrl-jump" class="foot-btn w-full py-5 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 border-b-4 border-orange-800 text-slate-950 font-black text-2xl shadow-xl">
+      <!-- Live synchronized mini race track for friend's phone -->
+      <div id="ctrl-canvas-wrap" class="relative w-full h-[185px] rounded-2xl overflow-hidden border-2 border-white/15 shadow-xl bg-[#0e1726]">
+        <canvas id="ctrl-canvas" class="block w-full h-full"></canvas>
+      </div>
+
+      <div class="flex flex-col gap-2.5 flex-1 justify-end">
+        <button id="ctrl-jump" class="foot-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 border-b-4 border-orange-800 text-slate-950 font-black text-xl shadow-xl">
           ⬆️ 跳躍跨欄！
         </button>
-        <div class="grid grid-cols-2 gap-3 flex-1 min-h-[210px]">
-          <button id="ctrl-left" class="foot-btn rounded-3xl bg-gradient-to-b from-sky-400 to-blue-700 border-b-8 border-blue-950 font-black text-3xl shadow-xl flex flex-col items-center justify-center gap-1">
+        <div class="grid grid-cols-2 gap-2.5 min-h-[145px]">
+          <button id="ctrl-left" class="foot-btn rounded-3xl bg-gradient-to-b from-sky-400 to-blue-700 border-b-8 border-blue-950 font-black text-2xl shadow-xl flex flex-col items-center justify-center gap-0.5">
             <span>⬅️</span>
             <span>左腳</span>
           </button>
-          <button id="ctrl-right" class="foot-btn rounded-3xl bg-gradient-to-b from-rose-400 to-pink-700 border-b-8 border-pink-950 font-black text-3xl shadow-xl flex flex-col items-center justify-center gap-1">
+          <button id="ctrl-right" class="foot-btn rounded-3xl bg-gradient-to-b from-rose-400 to-pink-700 border-b-8 border-pink-950 font-black text-2xl shadow-xl flex flex-col items-center justify-center gap-0.5">
             <span>➡️</span>
             <span>右腳</span>
           </button>
         </div>
-        <div class="text-center text-xs text-slate-300 font-bold">
-          💡 訣竅：<span class="text-amber-300">左右交替快按</span>速度最快，連按同腳會小踉蹌喔！
+        <div class="text-center text-[11px] text-slate-300 font-bold pb-0.5">
+          💡 左右交替快按加速，畫面會跟著你的角色跑到終點！
         </div>
       </div>
     </section>
@@ -434,13 +439,19 @@
       return s;
     }
 
+    const MQTT_BROKERS = [
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt'
+    ];
+
     function cleanNet() {
       if (app.bc) { try { app.bc.close(); } catch (_) {} app.bc = null; }
-      if (app.hostConn) { try { app.hostConn.close(); } catch (_) {} app.hostConn = null; }
-      Object.values(app.conns).forEach((c) => { try { c.close(); } catch (_) {} });
-      app.conns = {};
-      if (app.peer) { try { app.peer.destroy(); } catch (_) {} app.peer = null; }
+      if (app.mqttClient) { try { app.mqttClient.end(true); } catch (_) {} app.mqttClient = null; }
+      app.mqttReady = false;
     }
+
+    function topicHost(code) { return 'partyrun/tw/v2/' + code + '/host'; }
+    function topicPlayers(code) { return 'partyrun/tw/v2/' + code + '/players'; }
 
     function setupBC(code, isHost) {
       if (typeof BroadcastChannel === 'undefined') return;
@@ -455,78 +466,94 @@
       } catch (_) {}
     }
 
+    function connectMqtt(brokerIdx, onOpen, onMsg, onFail) {
+      if (typeof mqtt === 'undefined') { onFail('元件未載入'); return; }
+      if (brokerIdx >= MQTT_BROKERS.length) { onFail('雲端中繼暫時無法連線'); return; }
+      let opened = false;
+      const clientId = 'pr-' + Math.random().toString(36).slice(2, 10);
+      let client;
+      try {
+        client = mqtt.connect(MQTT_BROKERS[brokerIdx], {
+          clientId,
+          clean: true,
+          connectTimeout: 5000,
+          reconnectPeriod: 2000
+        });
+      } catch (_) {
+        connectMqtt(brokerIdx + 1, onOpen, onMsg, onFail);
+        return;
+      }
+      app.mqttClient = client;
+      const fallbackTimer = setTimeout(() => {
+        if (!opened) {
+          try { client.end(true); } catch (_) {}
+          connectMqtt(brokerIdx + 1, onOpen, onMsg, onFail);
+        }
+      }, 5200);
+
+      client.on('connect', () => {
+        opened = true;
+        clearTimeout(fallbackTimer);
+        app.mqttReady = true;
+        onOpen(client);
+      });
+      client.on('message', (topic, payload) => {
+        try {
+          const data = JSON.parse(payload.toString());
+          onMsg(topic, data);
+        } catch (_) {}
+      });
+      client.on('error', () => {
+        if (!opened) {
+          clearTimeout(fallbackTimer);
+          try { client.end(true); } catch (_) {}
+          connectMqtt(brokerIdx + 1, onOpen, onMsg, onFail);
+        }
+      });
+    }
+
     function startHostNet(code) {
       cleanNet();
       setupBC(code, true);
-      $('lobby-net-status').textContent = '本機同步已就緒，正在啟用跨手機連線…';
-      if (typeof Peer === 'undefined') {
-        $('lobby-net-status').textContent = '離線／單機模式（可加 AI 或同分頁測試）';
-        return;
-      }
-      try {
-        const peer = new Peer(PEER_PREFIX + code, {
-          debug: 0,
-          config: {
-            iceServers: [
-              { urls: 'stun:stun.l.google.com:19302' },
-              { urls: 'stun:stun1.l.google.com:19302' }
-            ]
-          }
-        });
-        app.peer = peer;
-        peer.on('open', () => {
-          $('lobby-net-status').textContent = '✅ 跨手機 WebRTC 自動連線已就緒';
-        });
-        peer.on('connection', (conn) => {
-          conn.on('open', () => { app.conns[conn.peer] = conn; });
-          conn.on('data', (d) => onHostMsg(d, { type: 'peer', conn }));
-          conn.on('close', () => { delete app.conns[conn.peer]; });
-        });
-        peer.on('error', () => {
-          $('lobby-net-status').textContent = '⚠️ 目前網路擋住跨手機連線，請改連手機熱點或 4G/5G';
-        });
-      } catch (_) {}
+      $('lobby-net-status').textContent = '⏳ 正在連線跨電信雲端伺服器…';
+      connectMqtt(
+        0,
+        (client) => {
+          client.subscribe(topicHost(code), () => {
+            $('lobby-net-status').textContent = '✅ 跨手機雲端連線已就緒（4G/5G/Wi-Fi 通用）';
+          });
+        },
+        (_topic, data) => onHostMsg(data, { type: 'mqtt' }),
+        () => {
+          $('lobby-net-status').textContent = '⚠️ 雲端連線失敗，請檢查網路或改連手機熱點';
+        }
+      );
     }
 
     function bcast(msg) {
-      Object.values(app.conns).forEach((c) => { if (c && c.open) try { c.send(msg); } catch (_) {} });
-      if (app.bc) try { app.bc.postMessage({ ...msg, _to: 'player' }); } catch (_) {}
+      if (app.mqttClient && app.mqttReady && app.roomCode) {
+        try { app.mqttClient.publish(topicPlayers(app.roomCode), JSON.stringify(msg)); } catch (_) {}
+      }
+      if (app.bc) {
+        try { app.bc.postMessage({ ...msg, _to: 'player' }); } catch (_) {}
+      }
     }
 
     function onHostMsg(m, src) {
+      if (!m || !m.type) return;
       if (m.type === 'join') {
         if (app.runners.length >= 6) {
-          if (src.type === 'peer') src.conn.send({ type: 'err', msg: '跑道已滿（最多 6 人）' });
+          bcast({ type: 'err', _targetPid: m.pid, msg: '跑道已滿（最多 6 人）' });
           return;
         }
         let r = app.runners.find((x) => x.id === m.pid);
         if (!r) {
           r = makeRunner(m.pid, (m.name || '選手').slice(0, 8), app.runners.length, false, false);
-          r.peerId = src.type === 'peer' ? src.conn.peer : null;
           app.runners.push(r);
           toast(`🏃 ${r.name} 踏上第 ${r.lane + 1} 跑道！`);
           SFX.step(520);
-        } else if (src.type === 'peer') {
-          r.peerId = src.conn.peer;
         }
         renderLobbyPlayers();
-        const directSync = {
-          type: 'sync',
-          phase: app.phase,
-          distanceM: app.distanceM,
-          players: app.runners.map((x) => ({
-            id: x.id,
-            posM: x.posM,
-            pct: Math.min(100, Math.round((x.posM / app.distanceM) * 100)),
-            rank: 1,
-            total: app.runners.length,
-            finished: x.finished,
-            finishTime: x.finishTime
-          }))
-        };
-        if (src.type === 'peer' && src.conn && src.conn.open) {
-          try { src.conn.send(directSync); } catch (_) {}
-        }
         syncLobby();
       }
       if (m.type === 'input' && app.phase === 'racing') {
@@ -538,22 +565,27 @@
     }
 
     function syncLobby() {
+      const order = app.runners.slice().sort((a, b) => (b.finished ? 10000 - (b.finishTime || 0) : b.posM) - (a.finished ? 10000 - (a.finishTime || 0) : a.posM));
       bcast({
         type: 'sync',
         phase: app.phase,
         distanceM: app.distanceM,
-        players: (() => {
-          const order = app.runners.slice().sort((a, b) => (b.finished ? 10000 - (b.finishTime || 0) : b.posM) - (a.finished ? 10000 - (a.finishTime || 0) : a.posM));
-          return app.runners.map((r) => ({
-            id: r.id,
-            posM: r.posM,
-            pct: Math.min(100, Math.round((r.posM / app.distanceM) * 100)),
-            rank: order.findIndex((x) => x.id === r.id) + 1,
-            total: app.runners.length,
-            finished: r.finished,
-            finishTime: r.finishTime
-          }));
-        })()
+        hurdles: app.hurdles.map((h) => h.posM),
+        players: app.runners.map((r) => ({
+          id: r.id,
+          name: r.name,
+          color: r.color,
+          lane: r.lane,
+          posM: Number(r.posM.toFixed(2)),
+          jumpY: Math.round(r.jumpY || 0),
+          stride: Number((r.stride || 0).toFixed(2)),
+          speed: Number((r.speed || 0).toFixed(1)),
+          pct: Math.min(100, Math.round((r.posM / app.distanceM) * 100)),
+          rank: order.findIndex((x) => x.id === r.id) + 1,
+          total: app.runners.length,
+          finished: r.finished,
+          finishTime: r.finishTime
+        }))
       });
     }
 
@@ -574,93 +606,61 @@
       const btn = $('btn-join-go');
       btn.disabled = true;
       btn.textContent = '連線中…';
-      showJoinErr('正在連線到房間 ' + clean + '…');
+      showJoinErr('⏳ 正在透過雲端連線到房號 ' + clean + '…');
       cleanNet();
       setupBC(clean, false);
 
-      let connected = false;
-      let done = false;
+      let joined = false;
       const resetBtn = () => {
         btn.disabled = false;
         btn.textContent = '上跑道！ →';
       };
       const sendJoin = () => {
         const msg = { type: 'join', pid, name: nm, _to: 'host' };
-        if (app.hostConn && app.hostConn.open) try { app.hostConn.send(msg); } catch (_) {}
-        if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
+        if (app.mqttClient && app.mqttReady) {
+          try { app.mqttClient.publish(topicHost(clean), JSON.stringify(msg)); } catch (_) {}
+        }
+        if (app.bc) {
+          try { app.bc.postMessage(msg); } catch (_) {}
+        }
       };
-      setTimeout(() => { if (!connected) sendJoin(); }, 150);
+
+      setTimeout(() => { if (!joined) sendJoin(); }, 150);
 
       const failTimer = setTimeout(() => {
-        if (!connected && !done) {
-          done = true;
+        if (!joined) {
           resetBtn();
-          showJoinErr('連線逾時：找不到房間 ' + clean + '。請確認電視/房主畫面停在「房號 ' + clean + '」且顯示綠色已就緒；若雙方使用不同 4G/5G，請改連同一個 Wi-Fi 或熱點。');
+          showJoinErr('連線逾時：房主沒有回應房號 ' + clean + '。請確認開房螢幕停在同一個房號且顯示「✅ 跨手機雲端連線已就緒」。');
         }
-      }, 7500);
+      }, 9000);
 
-      if (typeof Peer === 'undefined') {
-        clearTimeout(failTimer);
-        resetBtn();
-        showJoinErr('目前無法載入連線元件（PeerJS），請重新整理頁面再試。');
-        return;
-      }
-
-      try {
-        const peer = new Peer({
-          debug: 0,
-          config: {
-            iceServers: [
-              { urls: 'stun:stun.l.google.com:19302' },
-              { urls: 'stun:stun1.l.google.com:19302' }
-            ]
-          }
-        });
-        app.peer = peer;
-        peer.on('open', () => {
-          if (done) return;
-          showJoinErr('已連上配對伺服器，正在呼叫房號 ' + clean + '…');
-          const c = peer.connect(PEER_PREFIX + clean, { reliable: true });
-          app.hostConn = c;
-          c.on('open', () => {
-            showJoinErr('已找到房間，正在進入跑道…');
+      connectMqtt(
+        0,
+        (client) => {
+          client.subscribe(topicPlayers(clean), () => {
+            showJoinErr('已連上雲端，正在進入房間 ' + clean + '…');
             sendJoin();
+            setTimeout(() => { if (!joined) sendJoin(); }, 1500);
           });
-          c.on('data', (d) => {
-            connected = true;
-            done = true;
+        },
+        (_topic, data) => {
+          if (data && data._targetPid && data._targetPid !== app.me.id) return;
+          if (!joined) {
+            joined = true;
             clearTimeout(failTimer);
             resetBtn();
             $('join-err').classList.add('hidden');
-            onPlayerMsg(d);
-          });
-          c.on('error', () => {
-            if (!connected && !done) {
-              done = true;
-              clearTimeout(failTimer);
-              resetBtn();
-              showJoinErr('與房間 ' + clean + ' 建立直連失敗，請兩台裝置改連同一個 Wi-Fi 或手機熱點再試！');
-            }
-          });
-        });
-        peer.on('error', (err) => {
-          if (connected || done) return;
-          done = true;
-          clearTimeout(failTimer);
-          resetBtn();
-          const t = err && err.type ? err.type : '';
-          if (t === 'peer-unavailable') {
-            showJoinErr('找不到房號 ' + clean + '！請確認房主開房頁面沒有關閉或重新整理，且房號完全相同。');
-          } else {
-            showJoinErr('連線失敗（' + (t || '網路阻擋') + '），請確認網路正常或改連手機熱點。');
           }
-        });
-      } catch (_) {
-        done = true;
-        clearTimeout(failTimer);
-        resetBtn();
-        showJoinErr('無法初始化連線，請重新整理頁面再試。');
-      }
+          onPlayerMsg(data);
+        },
+        (reason) => {
+          if (!joined) {
+            clearTimeout(failTimer);
+            resetBtn();
+            showJoinErr('連線失敗：' + reason + '，請確認網路正常後再試。');
+          }
+        }
+      );
     }
 
     function showJoinErr(t) {
@@ -679,7 +679,9 @@
         SFX.jump();
       }
       const msg = { type: 'input', pid: app.me.id, action, _to: 'host' };
-      if (app.hostConn && app.hostConn.open) try { app.hostConn.send(msg); } catch (_) {}
+      if (app.mqttClient && app.mqttReady && app.roomCode) {
+        try { app.mqttClient.publish(topicHost(app.roomCode), JSON.stringify(msg)); } catch (_) {}
+      }
       if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
     }
 
@@ -703,7 +705,149 @@
         };
         $('ctrl-status').textContent = statusMap[m.phase] || '';
         updateCtrlHints();
+        drawCtrlTrack(m);
       }
+    }
+
+    let ctrlCamM = 0;
+    function drawCtrlTrack(m) {
+      const c = $('ctrl-canvas');
+      const wrap = $('ctrl-canvas-wrap');
+      if (!c || !wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = rect.width;
+      const h = rect.height;
+      if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+      }
+      const g = c.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+
+      const players = m.players || [];
+      const distM = m.distanceM || 100;
+      const meP = players.find((p) => p.id === app.me.id) || players[0];
+      const focusM = meP ? meP.posM : 0;
+      const spanM = 34;
+      const targetCam = Math.max(0, Math.min(distM - spanM + 6, focusM - spanM * 0.34));
+      if (focusM < 1) ctrlCamM = 0;
+      else ctrlCamM += (targetCam - ctrlCamM) * 0.35;
+      const toX = (pos) => ((pos - ctrlCamM) / spanM) * (w - 40) + 28;
+
+      // Sky
+      const skyH = h * 0.24;
+      g.fillStyle = '#0f203d';
+      g.fillRect(0, 0, w, skyH);
+
+      // Track
+      const trackTop = skyH;
+      const trackH = h - skyH - 16;
+      const laneCount = Math.max(2, players.length);
+      const laneH = trackH / laneCount;
+      g.fillStyle = '#c2410c';
+      g.fillRect(0, trackTop, w, trackH);
+
+      for (let i = 0; i < laneCount; i++) {
+        const ly = trackTop + i * laneH;
+        if (i % 2 === 1) {
+          g.fillStyle = 'rgba(0,0,0,0.08)';
+          g.fillRect(0, ly, w, laneH);
+        }
+        g.strokeStyle = 'rgba(255,255,255,0.55)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(0, ly);
+        g.lineTo(w, ly);
+        g.stroke();
+      }
+
+      // Distance labels
+      g.fillStyle = 'rgba(255,255,255,0.8)';
+      g.font = 'bold 10px sans-serif';
+      for (let d = 0; d <= distM; d += 10) {
+        const x = toX(d);
+        if (x < -20 || x > w + 20) continue;
+        g.strokeStyle = 'rgba(255,255,255,0.16)';
+        g.beginPath();
+        g.moveTo(x, trackTop);
+        g.lineTo(x, trackTop + trackH);
+        g.stroke();
+        g.fillText(d + 'm', x + 2, h - 4);
+      }
+
+      // Finish line
+      const fx = toX(distM);
+      if (fx > -10 && fx < w + 20) {
+        for (let y = trackTop; y < trackTop + trackH; y += 7) {
+          const odd = Math.floor((y - trackTop) / 7) % 2 === 0;
+          g.fillStyle = odd ? '#fff' : '#0f172a';
+          g.fillRect(fx, y, 6, 7);
+          g.fillStyle = odd ? '#0f172a' : '#fff';
+          g.fillRect(fx + 6, y, 6, 7);
+        }
+      }
+
+      // Hurdles
+      (m.hurdles || []).forEach((hp) => {
+        const x = toX(hp);
+        if (x < -15 || x > w + 15) return;
+        for (let i = 0; i < laneCount; i++) {
+          const by = trackTop + (i + 0.85) * laneH;
+          g.fillStyle = '#fff';
+          g.fillRect(x - 2, by - 14, 4, 14);
+          g.fillStyle = '#ef4444';
+          g.fillRect(x - 3, by - 14, 6, 4);
+        }
+      });
+
+      // Runners
+      players.forEach((p, idx) => {
+        const isMe = p.id === app.me.id;
+        const lane = typeof p.lane === 'number' ? p.lane : idx;
+        const x = toX(p.posM);
+        const by = trackTop + (lane + 0.86) * laneH;
+        const y = by - (p.jumpY || 0) * 0.35;
+        const swing = Math.sin(p.stride || 0) * ((p.speed || 0) > 0.5 ? 6 : 0.5);
+
+        g.fillStyle = 'rgba(0,0,0,0.3)';
+        g.beginPath();
+        g.ellipse(x, by + 1, 8, 3, 0, 0, Math.PI * 2);
+        g.fill();
+
+        g.save();
+        g.translate(x, y);
+        g.strokeStyle = '#0f172a';
+        g.lineWidth = 3;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(0, -9); g.lineTo(-swing, 0);
+        g.moveTo(0, -9); g.lineTo(swing, 0);
+        g.stroke();
+
+        g.fillStyle = p.color || (isMe ? '#38bdf8' : '#f97316');
+        g.beginPath();
+        g.roundRect(-5, -20, 10, 12, 4);
+        g.fill();
+
+        g.fillStyle = '#fde68a';
+        g.beginPath();
+        g.arc(0, -25, 5.5, 0, Math.PI * 2);
+        g.fill();
+
+        if (isMe) {
+          g.fillStyle = '#facc15';
+          g.fillRect(-5.5, -28, 11, 2.5);
+        }
+        g.restore();
+
+        g.font = isMe ? 'bold 10px sans-serif' : '9px sans-serif';
+        g.textAlign = 'center';
+        g.fillStyle = isMe ? '#fef08a' : '#fff';
+        g.fillText(p.name || '', x, y - 33);
+      });
     }
 
     // ==================== RUNNER FACTORY & TRACK ====================
@@ -911,7 +1055,7 @@
       update(dt);
       draw();
 
-      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > 260) {
+      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > 90) {
         syncLobby();
         lastSyncTs = ts;
       }
