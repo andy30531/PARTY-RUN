@@ -101,7 +101,7 @@
         <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-300 flex items-center justify-center text-xl shadow-lg">🏃</span>
         <div class="leading-tight text-left hidden sm:block">
           <div class="font-black text-base tracking-wide">派對狂奔王</div>
-          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v3.0 全網路通用版</div>
+          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v3.1 全螢幕跑道版</div>
         </div>
       </button>
       <span id="hdr-room" class="hidden px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-widest"></span>
@@ -202,33 +202,33 @@
       </div>
     </section>
 
-    <!-- ==================== RACE STAGE (CANVAS) ==================== -->
-    <section id="view-race" class="hidden flex-1 flex flex-col gap-3">
-      <!-- Live Race HUD -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span id="race-dist-badge" class="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black">100M</span>
-          <span id="race-timer" class="px-3 py-1 rounded-full bg-slate-900/80 border border-white/15 text-white font-mono font-black text-sm">00.00s</span>
-          <span id="race-speed-badge" class="px-3 py-1 rounded-full bg-teal-500/20 border border-teal-400/35 text-teal-200 text-xs font-bold">0.0 m/s</span>
-        </div>
-        <div class="flex items-center gap-2">
-          <span id="race-combo-badge" class="hidden px-3 py-1 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-200 text-xs font-black">🔥 x2 連擊</span>
-          <button id="btn-race-restart" class="btn-3d px-3 py-1.5 rounded-xl glass hover:bg-white/15 text-xs font-bold">🔄 重跑</button>
-          <button id="btn-race-exit" class="btn-3d px-3 py-1.5 rounded-xl bg-white/8 hover:bg-rose-500/30 text-xs font-bold text-slate-300">離開</button>
-        </div>
-      </div>
-
-      <!-- Canvas Wrapper -->
-      <div id="canvas-wrap" class="relative w-full flex-1 min-h-[280px] sm:min-h-[340px] rounded-3xl overflow-hidden border-2 border-white/15 shadow-2xl bg-[#0e1726]">
+    <!-- ==================== RACE STAGE (FULL-SCREEN CANVAS) ==================== -->
+    <section id="view-race" class="hidden fixed inset-0 w-screen h-[100dvh] flex flex-col bg-[#0b132b] overflow-hidden z-20">
+      <!-- Full-screen Canvas Wrapper -->
+      <div id="canvas-wrap" class="relative w-full flex-1 min-h-0 overflow-hidden bg-[#0e1726]">
         <canvas id="game-canvas" class="block w-full h-full"></canvas>
+
+        <!-- Floating Top Broadcast HUD -->
+        <div class="absolute top-0 left-0 right-0 p-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div class="flex items-center gap-2 pointer-events-auto">
+            <span id="race-dist-badge" class="px-3 py-1 rounded-full bg-amber-400/90 text-slate-950 text-xs sm:text-sm font-black shadow-lg">100M</span>
+            <span id="race-timer" class="px-3 py-1 rounded-full bg-slate-950/75 border border-white/20 text-white font-mono font-black text-sm sm:text-base shadow-lg">00.00s</span>
+            <span id="race-speed-badge" class="px-2.5 py-1 rounded-full bg-slate-950/70 border border-teal-400/40 text-teal-200 text-xs font-bold">0.0 m/s</span>
+            <span id="race-combo-badge" class="hidden px-2.5 py-1 rounded-full bg-rose-500/85 text-white text-xs font-black shadow-lg">🔥 x2</span>
+          </div>
+          <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-race-restart" class="btn-3d px-3 py-1.5 rounded-full bg-slate-950/70 border border-white/20 hover:bg-white/20 text-xs font-bold">🔄 重跑</button>
+            <button id="btn-race-exit" class="btn-3d px-3 py-1.5 rounded-full bg-slate-950/70 border border-white/20 hover:bg-rose-500/60 text-xs font-bold text-slate-200">離開</button>
+          </div>
+        </div>
 
         <!-- Countdown Overlay -->
         <div id="countdown-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-black/35 pointer-events-none">
-          <div id="countdown-text" class="text-7xl sm:text-9xl font-black text-amber-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.8)]">3</div>
+          <div id="countdown-text" class="text-8xl sm:text-[10rem] font-black text-amber-300 drop-shadow-[0_8px_28px_rgba(0,0,0,0.85)]">3</div>
         </div>
 
         <!-- Finish Results Modal Overlay -->
-        <div id="finish-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+        <div id="finish-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 z-30">
           <div class="animate-pop w-full max-w-md glass rounded-3xl p-6 text-center border border-amber-400/40 shadow-2xl">
             <div class="text-4xl mb-1">🏆</div>
             <h2 id="finish-title" class="text-2xl sm:text-3xl font-black text-amber-300">完賽成績！</h2>
@@ -242,19 +242,19 @@
         </div>
       </div>
 
-      <!-- On-screen Touch / Mouse Controls (Solo mode) -->
-      <div id="solo-controls" class="grid grid-cols-12 gap-2.5 sm:gap-3 pt-1">
-        <button id="btn-foot-l" class="foot-btn col-span-5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 border-b-4 border-blue-900 font-black text-xl sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
+      <!-- Compact Full-Width Bottom Controls -->
+      <div id="solo-controls" class="grid grid-cols-12 gap-2 px-2.5 py-2.5 bg-[#0b132b]/95 border-t border-white/10 shrink-0">
+        <button id="btn-foot-l" class="foot-btn col-span-5 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 border-b-4 border-blue-900 font-black text-lg sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
           <span>⬅️ 左腳</span>
-          <span class="text-[11px] font-bold opacity-80 mt-0.5">鍵盤 A / ←</span>
+          <span class="text-[10px] font-bold opacity-80 hidden sm:inline">鍵盤 A / ←</span>
         </button>
-        <button id="btn-jump" class="foot-btn col-span-2 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-b-4 border-orange-900 text-slate-950 font-black text-sm sm:text-lg shadow-lg flex flex-col items-center justify-center leading-tight">
+        <button id="btn-jump" class="foot-btn col-span-2 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-b-4 border-orange-900 text-slate-950 font-black text-sm sm:text-lg shadow-lg flex flex-col items-center justify-center leading-tight">
           <span>⬆️ 跳</span>
-          <span class="text-[10px] font-bold opacity-80 mt-0.5">Space</span>
+          <span class="text-[9px] font-bold opacity-80 hidden sm:inline">Space</span>
         </button>
-        <button id="btn-foot-r" class="foot-btn col-span-5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 border-b-4 border-pink-900 font-black text-xl sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
+        <button id="btn-foot-r" class="foot-btn col-span-5 py-3.5 sm:py-4 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 border-b-4 border-pink-900 font-black text-lg sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
           <span>右腳 ➡️</span>
-          <span class="text-[11px] font-bold opacity-80 mt-0.5">鍵盤 D / →</span>
+          <span class="text-[10px] font-bold opacity-80 hidden sm:inline">鍵盤 D / →</span>
         </button>
       </div>
     </section>
@@ -278,7 +278,7 @@
     </section>
 
     <!-- ==================== PHONE CONTROLLER ==================== -->
-    <section id="view-ctrl" class="hidden flex-1 flex flex-col justify-between max-w-md mx-auto w-full gap-2.5 py-1">
+    <section id="view-ctrl" class="hidden fixed inset-0 w-screen h-[100dvh] flex flex-col justify-between gap-2 p-2 bg-[#0b132b] z-20">
       <div class="glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between">
         <div>
           <div id="ctrl-player-name" class="font-black text-base leading-tight">選手</div>
@@ -291,15 +291,15 @@
       </div>
 
       <!-- Live synchronized mini race track for friend's phone -->
-      <div id="ctrl-canvas-wrap" class="relative w-full h-[185px] rounded-2xl overflow-hidden border-2 border-white/15 shadow-xl bg-[#0e1726]">
+      <div id="ctrl-canvas-wrap" class="relative w-full flex-1 min-h-[240px] rounded-2xl overflow-hidden border-2 border-white/15 shadow-xl bg-[#0e1726]">
         <canvas id="ctrl-canvas" class="block w-full h-full"></canvas>
       </div>
 
-      <div class="flex flex-col gap-2.5 flex-1 justify-end">
+      <div class="flex flex-col gap-2 shrink-0">
         <button id="ctrl-jump" class="foot-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 border-b-4 border-orange-800 text-slate-950 font-black text-xl shadow-xl">
           ⬆️ 跳躍跨欄！
         </button>
-        <div class="grid grid-cols-2 gap-2.5 min-h-[145px]">
+        <div class="grid grid-cols-2 gap-2 min-h-[118px]">
           <button id="ctrl-left" class="foot-btn rounded-3xl bg-gradient-to-b from-sky-400 to-blue-700 border-b-8 border-blue-950 font-black text-2xl shadow-xl flex flex-col items-center justify-center gap-0.5">
             <span>⬅️</span>
             <span>左腳</span>
@@ -391,6 +391,18 @@
       ['view-landing','view-lobby','view-race','view-join','view-ctrl'].forEach((v) => {
         $(v).classList.toggle('hidden', v !== id);
       });
+      const hdr = document.querySelector('header');
+      if (hdr) hdr.classList.toggle('hidden', id === 'view-race' || id === 'view-ctrl');
+      const main = document.querySelector('main');
+      if (main) {
+        if (id === 'view-race') {
+          main.className = 'flex-1 flex flex-col w-full p-0 m-0';
+        } else if (id === 'view-ctrl') {
+          main.className = 'flex-1 flex flex-col w-full p-2 m-0';
+        } else {
+          main.className = 'flex-1 flex flex-col w-full max-w-6xl mx-auto px-4 pb-5';
+        }
+      }
     }
 
     // ==================== AUDIO ====================
@@ -1097,6 +1109,7 @@
 
       showView('view-race');
       resizeCanvas();
+      setTimeout(resizeCanvas, 60);
       SFX.cd();
       syncLobby();
 
@@ -1488,10 +1501,10 @@
         ctx.restore();
 
         // Name tag
-        ctx.font = 'bold 11px sans-serif';
+        ctx.font = 'bold 13px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = r.isLocal ? '#fef08a' : '#ffffff';
-        ctx.fillText(r.name, x, y - 53);
+        ctx.fillText(r.name, x, y - 55);
       });
 
       // Floating callouts
@@ -1499,11 +1512,40 @@
         const x = mToX(f.posM);
         const y = trackTop + (f.lane + 0.35) * laneH - (1 - f.life / f.maxLife) * 28;
         ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
-        ctx.font = 'bold 13px sans-serif';
+        ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = f.color;
         ctx.fillText(f.text, x, y);
         ctx.globalAlpha = 1;
+      });
+
+      // Live full-field mini progress bar (top center below HUD)
+      const mmW = Math.min(cw - 40, 420);
+      const mmX = (cw - mmW) / 2;
+      const mmY = Math.max(48, skyH - 22);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.beginPath();
+      ctx.roundRect(mmX, mmY, mmW, 10, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Finish flag dot
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('🏁', mmX + mmW - 6, mmY + 9);
+
+      app.runners.forEach((r) => {
+        const pct = Math.max(0, Math.min(1, r.posM / Math.max(1, app.distanceM)));
+        const dx = mmX + pct * mmW;
+        ctx.fillStyle = r.color;
+        ctx.beginPath();
+        ctx.arc(dx, mmY + 5, r.isLocal ? 6.5 : 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = r.isLocal ? '#fef08a' : '#ffffff';
+        ctx.lineWidth = r.isLocal ? 2 : 1;
+        ctx.stroke();
       });
     }
 
