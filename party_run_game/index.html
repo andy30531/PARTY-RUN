@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>派對狂奔王 PartyRun｜TV 投影 × 手機連線競速跑步遊戲</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      background: linear-gradient(180deg, #0b132b 0%, #1c2541 55%, #16213e 100%);
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .btn-3d {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(3px) scale(0.97);
+    }
+    .btn-3d:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .foot-btn {
+      transition: transform 0.06s ease, background 0.1s ease, box-shadow 0.08s ease;
+      touch-action: manipulation;
+    }
+    .foot-btn:active, .foot-btn.active-press {
+      transform: translateY(4px) scale(0.95);
+      filter: brightness(1.18);
+    }
+    .foot-btn.next-hint {
+      box-shadow: 0 0 0 3px #facc15, 0 0 24px rgba(250, 204, 21, 0.55);
+    }
+
+    #qr-container img, #qr-container canvas {
+      margin: 0 auto;
+      border-radius: 10px;
+      display: block;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0; }
+      70% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .dist-chip.selected {
+      background: rgba(250, 204, 21, 0.22);
+      border-color: #facc15;
+      color: #fef08a;
+    }
+
+    #toast-box {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast-msg {
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(255,255,255,0.2);
+      animation: popIn 0.22s ease forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <div id="toast-box"></div>
+
+  <!-- Top Bar -->
+  <header class="w-full px-4 py-2.5 flex items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2.5">
+      <button id="btn-home" class="flex items-center gap-2 hover:opacity-90 transition">
+        <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-300 flex items-center justify-center text-xl shadow-lg">🏃</span>
+        <div class="leading-tight text-left hidden sm:block">
+          <div class="font-black text-base tracking-wide">派對狂奔王</div>
+          <div class="text-[11px] text-slate-300 font-semibold">PartyRun Stadium</div>
+        </div>
+      </button>
+      <span id="hdr-room" class="hidden px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-widest"></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btn-fullscreen" class="px-3 py-1.5 rounded-full glass hover:bg-white/15 text-xs font-bold">⛶ 全螢幕</button>
+      <button id="btn-mute" class="px-3 py-1.5 rounded-full glass hover:bg-white/15 text-xs font-bold"><span id="mute-icon">🔊</span></button>
+    </div>
+  </header>
+
+  <main class="flex-1 flex flex-col w-full max-w-6xl mx-auto px-4 pb-5">
+
+    <!-- ==================== LANDING ==================== -->
+    <section id="view-landing" class="flex-1 flex flex-col items-center justify-center text-center py-4 gap-6">
+      <div>
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-bold text-amber-300 mb-3">
+          <span>🔥 左右腳交替狂按衝刺</span>
+          <span class="opacity-40">•</span>
+          <span>🚧 抓準時機跳躍跨欄</span>
+        </div>
+        <h1 class="text-4xl sm:text-6xl font-black tracking-tight">
+          <span class="bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 bg-clip-text text-transparent">派對狂奔王</span>
+        </h1>
+        <p class="mt-2.5 text-slate-300 text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+          你可以立刻單人挑戰 AI 對手，也可以開房間投影到電視，讓朋友用手機掃碼變成「左腳／右腳／跨欄」超燃搖桿一起飆速！
+        </p>
+      </div>
+
+      <!-- Distance Selector -->
+      <div class="flex flex-wrap justify-center gap-2">
+        <button data-dist="100" class="dist-chip selected px-4 py-2 rounded-full glass border border-white/15 text-xs sm:text-sm font-black transition">⚡ 100M 極速衝刺</button>
+        <button data-dist="200" class="dist-chip px-4 py-2 rounded-full glass border border-white/15 text-xs sm:text-sm font-black transition">🔥 200M 彎道決戰</button>
+        <button data-dist="400" class="dist-chip px-4 py-2 rounded-full glass border border-white/15 text-xs sm:text-sm font-black transition">🏆 400M 鐵人爭霸</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 w-full max-w-4xl">
+        <button id="btn-play-solo" class="btn-3d glass rounded-3xl p-6 text-left border-2 border-amber-400/50 hover:bg-white/12 shadow-xl">
+          <div class="text-4xl mb-3">🚀</div>
+          <div class="font-black text-xl text-amber-300">單人立即開跑</div>
+          <div class="text-xs text-slate-300 mt-1.5 leading-relaxed">馬上與 3 位 AI 選手同場競速！支援鍵盤（← / → / 空白鍵）與螢幕大按鈕。</div>
+        </button>
+
+        <button id="btn-host-party" class="btn-3d glass rounded-3xl p-6 text-left border-2 border-rose-400/45 hover:bg-white/12 shadow-xl">
+          <div class="text-4xl mb-3">📺</div>
+          <div class="font-black text-xl text-rose-300">開房間（手機／電視）</div>
+          <div class="text-xs text-slate-300 mt-1.5 leading-relaxed">手機也能直接開房自己一起跑！複製連結傳 LINE 或給朋友掃碼，最多 6 人對決。</div>
+        </button>
+
+        <button id="btn-join-party" class="btn-3d glass rounded-3xl p-6 text-left border-2 border-teal-400/45 hover:bg-white/12 shadow-xl">
+          <div class="text-4xl mb-3">📱</div>
+          <div class="font-black text-xl text-teal-300">手機加入比賽</div>
+          <div class="text-xs text-slate-300 mt-1.5 leading-relaxed">輸入電視上的 4 碼房號，手機秒變左右腳狂按衝刺器＋跳躍鍵。</div>
+        </button>
+      </div>
+
+      <!-- Best Records -->
+      <div id="best-record-bar" class="text-xs text-slate-300 font-bold bg-white/5 border border-white/10 rounded-full px-4 py-1.5">
+        🏅 個人最佳紀錄：尚未挑戰
+      </div>
+    </section>
+
+    <!-- ==================== HOST LOBBY ==================== -->
+    <section id="view-lobby" class="hidden flex-1 flex flex-col justify-center gap-5 py-2">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div class="lg:col-span-4 glass rounded-3xl p-5 flex flex-col items-center text-center gap-3">
+          <div class="text-xs font-bold text-teal-300 uppercase tracking-widest">掃碼自動上跑道</div>
+          <div id="lobby-code" class="text-5xl font-black tracking-[0.22em] text-amber-300 pl-[0.22em]">----</div>
+          <div class="bg-white p-3 rounded-2xl shadow-lg">
+            <div id="qr-container" class="w-40 h-40 flex items-center justify-center"></div>
+          </div>
+          <div id="lobby-net-status" class="text-[11px] font-bold text-slate-300"></div>
+          <div class="flex gap-2 w-full">
+            <button id="btn-add-bot" class="flex-1 btn-3d py-2.5 rounded-xl bg-violet-500/35 hover:bg-violet-500/50 border border-violet-400/40 text-xs font-bold">🤖 + AI 選手</button>
+            <button id="btn-copy-url" class="flex-1 btn-3d py-2.5 rounded-xl bg-emerald-500/30 hover:bg-emerald-500/45 border border-emerald-400/40 text-xs font-bold">💬 傳給朋友</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 glass rounded-3xl p-5 flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 class="font-black text-xl">🏁 參賽選手名單 <span id="lobby-count" class="text-sm text-teal-300 ml-1">0 / 6</span></h2>
+              <div class="flex gap-1.5">
+                <button data-dist="100" class="dist-chip selected px-3 py-1 rounded-full glass border border-white/15 text-xs font-bold">100M</button>
+                <button data-dist="200" class="dist-chip px-3 py-1 rounded-full glass border border-white/15 text-xs font-bold">200M</button>
+                <button data-dist="400" class="dist-chip px-3 py-1 rounded-full glass border border-white/15 text-xs font-bold">400M</button>
+              </div>
+            </div>
+            <div id="lobby-players" class="grid grid-cols-2 sm:grid-cols-3 gap-3 min-h-[160px]"></div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center gap-3 pt-3 border-t border-white/10">
+            <div class="text-xs text-slate-300 flex-1">建議湊滿 2～6 人最有火藥味！開跑後房主也可用鍵盤 ←/→/空白鍵幫 1 號跑道衝刺。</div>
+            <button id="btn-lobby-start" class="w-full sm:w-auto btn-3d px-8 py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-300 text-slate-950 font-black text-lg shadow-xl">
+              🔫 鳴槍起跑！
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RACE STAGE (CANVAS) ==================== -->
+    <section id="view-race" class="hidden flex-1 flex flex-col gap-3">
+      <!-- Live Race HUD -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span id="race-dist-badge" class="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black">100M</span>
+          <span id="race-timer" class="px-3 py-1 rounded-full bg-slate-900/80 border border-white/15 text-white font-mono font-black text-sm">00.00s</span>
+          <span id="race-speed-badge" class="px-3 py-1 rounded-full bg-teal-500/20 border border-teal-400/35 text-teal-200 text-xs font-bold">0.0 m/s</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="race-combo-badge" class="hidden px-3 py-1 rounded-full bg-rose-500/30 border border-rose-400/50 text-rose-200 text-xs font-black">🔥 x2 連擊</span>
+          <button id="btn-race-restart" class="btn-3d px-3 py-1.5 rounded-xl glass hover:bg-white/15 text-xs font-bold">🔄 重跑</button>
+          <button id="btn-race-exit" class="btn-3d px-3 py-1.5 rounded-xl bg-white/8 hover:bg-rose-500/30 text-xs font-bold text-slate-300">離開</button>
+        </div>
+      </div>
+
+      <!-- Canvas Wrapper -->
+      <div id="canvas-wrap" class="relative w-full flex-1 min-h-[280px] sm:min-h-[340px] rounded-3xl overflow-hidden border-2 border-white/15 shadow-2xl bg-[#0e1726]">
+        <canvas id="game-canvas" class="block w-full h-full"></canvas>
+
+        <!-- Countdown Overlay -->
+        <div id="countdown-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-black/35 pointer-events-none">
+          <div id="countdown-text" class="text-7xl sm:text-9xl font-black text-amber-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.8)]">3</div>
+        </div>
+
+        <!-- Finish Results Modal Overlay -->
+        <div id="finish-overlay" class="hidden absolute inset-0 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+          <div class="animate-pop w-full max-w-md glass rounded-3xl p-6 text-center border border-amber-400/40 shadow-2xl">
+            <div class="text-4xl mb-1">🏆</div>
+            <h2 id="finish-title" class="text-2xl sm:text-3xl font-black text-amber-300">完賽成績！</h2>
+            <div id="finish-subtitle" class="text-xs text-slate-300 mt-1 mb-4"></div>
+            <div id="finish-list" class="flex flex-col gap-2 mb-5 text-left"></div>
+            <div class="flex gap-2.5">
+              <button id="btn-finish-again" class="flex-1 btn-3d py-3 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-300 text-slate-950 font-black text-base">🔄 再跑一場</button>
+              <button id="btn-finish-lobby" class="btn-3d px-5 py-3 rounded-2xl glass hover:bg-white/15 font-bold text-sm">回大廳</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- On-screen Touch / Mouse Controls (Solo mode) -->
+      <div id="solo-controls" class="grid grid-cols-12 gap-2.5 sm:gap-3 pt-1">
+        <button id="btn-foot-l" class="foot-btn col-span-5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-sky-500 to-blue-700 border-b-4 border-blue-900 font-black text-xl sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
+          <span>⬅️ 左腳</span>
+          <span class="text-[11px] font-bold opacity-80 mt-0.5">鍵盤 A / ←</span>
+        </button>
+        <button id="btn-jump" class="foot-btn col-span-2 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-b-4 border-orange-900 text-slate-950 font-black text-sm sm:text-lg shadow-lg flex flex-col items-center justify-center leading-tight">
+          <span>⬆️ 跳</span>
+          <span class="text-[10px] font-bold opacity-80 mt-0.5">Space</span>
+        </button>
+        <button id="btn-foot-r" class="foot-btn col-span-5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-rose-500 to-pink-700 border-b-4 border-pink-900 font-black text-xl sm:text-2xl shadow-lg flex flex-col items-center leading-tight">
+          <span>右腳 ➡️</span>
+          <span class="text-[11px] font-bold opacity-80 mt-0.5">鍵盤 D / →</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== JOIN SCREEN ==================== -->
+    <section id="view-join" class="hidden flex-1 flex flex-col items-center justify-center py-6">
+      <div class="w-full max-w-md glass rounded-3xl p-6 flex flex-col gap-4 border border-white/15">
+        <div class="text-center">
+          <div class="text-4xl mb-1">📱</div>
+          <h2 class="text-2xl font-black">加入電視跑步賽</h2>
+          <p class="text-xs text-slate-300 mt-1">輸入 4 碼房號與你的暱稱</p>
+        </div>
+        <input id="join-code" type="text" maxlength="4" placeholder="房號（如 A7K9）" autocomplete="off"
+          class="w-full text-center text-3xl font-black tracking-[0.22em] uppercase py-3 rounded-2xl bg-slate-900/80 border-2 border-white/15 focus:border-teal-400 focus:outline-none text-amber-300 placeholder:text-slate-600 placeholder:text-base placeholder:tracking-normal" />
+        <input id="join-name" type="text" maxlength="8" placeholder="你的選手暱稱" autocomplete="off"
+          class="w-full text-center text-lg font-bold py-3 px-4 rounded-2xl bg-slate-900/80 border-2 border-white/15 focus:border-pink-400 focus:outline-none text-white" />
+        <div id="join-err" class="hidden text-xs font-bold text-rose-300 bg-rose-500/20 border border-rose-400/30 rounded-xl px-3 py-2 text-center"></div>
+        <button id="btn-join-go" class="btn-3d w-full py-3.5 rounded-2xl bg-gradient-to-r from-teal-400 to-sky-400 text-slate-950 font-black text-lg">上跑道！ →</button>
+        <button id="btn-join-back" class="text-xs font-bold text-slate-400 hover:text-white">← 返回首頁</button>
+      </div>
+    </section>
+
+    <!-- ==================== PHONE CONTROLLER ==================== -->
+    <section id="view-ctrl" class="hidden flex-1 flex flex-col justify-between max-w-md mx-auto w-full gap-4 py-2">
+      <div class="glass rounded-2xl p-3.5 flex items-center justify-between">
+        <div>
+          <div id="ctrl-player-name" class="font-black text-lg">選手</div>
+          <div id="ctrl-status" class="text-xs text-teal-300 font-bold">等待鳴槍起跑…</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] font-bold text-slate-400">距離進度</div>
+          <div id="ctrl-dist" class="font-black text-xl text-amber-300">0%</div>
+        </div>
+      </div>
+
+      <div class="flex-1 flex flex-col justify-center gap-3">
+        <button id="ctrl-jump" class="foot-btn w-full py-5 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 border-b-4 border-orange-800 text-slate-950 font-black text-2xl shadow-xl">
+          ⬆️ 跳躍跨欄！
+        </button>
+        <div class="grid grid-cols-2 gap-3 flex-1 min-h-[210px]">
+          <button id="ctrl-left" class="foot-btn rounded-3xl bg-gradient-to-b from-sky-400 to-blue-700 border-b-8 border-blue-950 font-black text-3xl shadow-xl flex flex-col items-center justify-center gap-1">
+            <span>⬅️</span>
+            <span>左腳</span>
+          </button>
+          <button id="ctrl-right" class="foot-btn rounded-3xl bg-gradient-to-b from-rose-400 to-pink-700 border-b-8 border-pink-950 font-black text-3xl shadow-xl flex flex-col items-center justify-center gap-1">
+            <span>➡️</span>
+            <span>右腳</span>
+          </button>
+        </div>
+        <div class="text-center text-xs text-slate-300 font-bold">
+          💡 訣竅：<span class="text-amber-300">左右交替快按</span>速度最快，連按同腳會小踉蹌喔！
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // ==================== CONFIG ====================
+    const LANE_COLORS = ['#f97316', '#38bdf8', '#f43f5e', '#10b981', '#a855f7', '#eab308'];
+    const BOT_NAMES = ['閃電阿傑', '飛毛腿小美', '旋風小明', '衝刺阿凱', '黑豹佩佩'];
+    const PEER_PREFIX = 'partyrun-tw-2026-';
+    const $ = (id) => document.getElementById(id);
+
+    // ==================== STATE ====================
+    const app = {
+      role: 'landing', // 'landing' | 'solo' | 'host' | 'player'
+      roomCode: '',
+      distanceM: 100,
+      phase: 'idle', // 'idle' | 'lobby' | 'countdown' | 'racing' | 'finished'
+      raceTime: 0,
+      camM: 0,
+      countdown: 3,
+      countdownTimer: null,
+      rafId: null,
+      lastTs: 0,
+      runners: [], // { id, name, color, lane, isBot, isLocal, posM, speed, lastFoot, combo, stumbleT, jumpY, jumpVy, finished, finishTime, stride, peerId, nextHurdleIdx, aiTimer }
+      hurdles: [], // [{ posM }]
+      gels: [], // [{ posM, lane, collectedBy: Set }]
+      particles: [],
+      floatTexts: [],
+      muted: false,
+      audioCtx: null,
+      peer: null,
+      hostConn: null,
+      conns: {},
+      bc: null,
+      me: { id: '', name: '你', nextHint: 'L' },
+      bestRecords: {}
+    };
+
+    try {
+      const saved = localStorage.getItem('partyrun_best');
+      if (saved) app.bestRecords = JSON.parse(saved);
+    } catch (_) {}
+
+    function saveBest(dist, sec) {
+      const prev = app.bestRecords[dist];
+      if (!prev || sec < prev) {
+        app.bestRecords[dist] = sec;
+        try { localStorage.setItem('partyrun_best', JSON.stringify(app.bestRecords)); } catch (_) {}
+        return true;
+      }
+      return false;
+    }
+
+    function updateBestBar() {
+      const parts = [];
+      [100, 200, 400].forEach((d) => {
+        if (app.bestRecords[d]) parts.push(`${d}M ${app.bestRecords[d].toFixed(2)}s`);
+      });
+      $('best-record-bar').textContent = parts.length
+        ? '🏅 個人最佳紀錄：' + parts.join(' ｜ ')
+        : '🏅 個人最佳紀錄：尚未挑戰';
+    }
+
+    function toast(msg) {
+      const box = $('toast-box');
+      const el = document.createElement('div');
+      el.className = 'toast-msg';
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2300);
+    }
+
+    function showView(id) {
+      ['view-landing','view-lobby','view-race','view-join','view-ctrl'].forEach((v) => {
+        $(v).classList.toggle('hidden', v !== id);
+      });
+    }
+
+    // ==================== AUDIO ====================
+    function ensureAudio() {
+      if (!app.audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) app.audioCtx = new AC();
+      }
+      if (app.audioCtx && app.audioCtx.state === 'suspended') {
+        app.audioCtx.resume().catch(() => {});
+      }
+    }
+    function beep(freq, dur = 0.08, type = 'sine', vol = 0.12, delay = 0) {
+      if (app.muted) return;
+      ensureAudio();
+      if (!app.audioCtx) return;
+      const now = app.audioCtx.currentTime + delay;
+      const osc = app.audioCtx.createOscillator();
+      const gain = app.audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(app.audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    }
+    const SFX = {
+      step: (pitch = 220) => beep(pitch, 0.045, 'triangle', 0.08),
+      jump: () => { beep(340, 0.1, 'sine', 0.12); beep(560, 0.12, 'sine', 0.1, 0.05); },
+      stumble: () => beep(120, 0.16, 'sawtooth', 0.11),
+      gel: () => { beep(660, 0.08, 'triangle', 0.13); beep(990, 0.12, 'triangle', 0.13, 0.06); },
+      cd: () => beep(520, 0.14, 'square', 0.1),
+      go: () => { beep(1040, 0.25, 'sawtooth', 0.15); beep(780, 0.3, 'triangle', 0.15, 0.05); },
+      win: () => {
+        [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.2, 'triangle', 0.14, i * 0.09));
+      }
+    };
+
+    // ==================== NETWORK (PeerJS + BroadcastChannel) ====================
+    function genCode() {
+      const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let s = '';
+      for (let i = 0; i < 4; i++) s += ch[Math.floor(Math.random() * ch.length)];
+      return s;
+    }
+
+    function cleanNet() {
+      if (app.bc) { try { app.bc.close(); } catch (_) {} app.bc = null; }
+      if (app.hostConn) { try { app.hostConn.close(); } catch (_) {} app.hostConn = null; }
+      Object.values(app.conns).forEach((c) => { try { c.close(); } catch (_) {} });
+      app.conns = {};
+      if (app.peer) { try { app.peer.destroy(); } catch (_) {} app.peer = null; }
+    }
+
+    function setupBC(code, isHost) {
+      if (typeof BroadcastChannel === 'undefined') return;
+      try {
+        app.bc = new BroadcastChannel('partyrun-' + code);
+        app.bc.onmessage = (e) => {
+          const m = e.data;
+          if (!m) return;
+          if (isHost && m._to === 'host') onHostMsg(m, { type: 'bc' });
+          if (!isHost && m._to === 'player' && (!m._pid || m._pid === app.me.id)) onPlayerMsg(m);
+        };
+      } catch (_) {}
+    }
+
+    function startHostNet(code) {
+      cleanNet();
+      setupBC(code, true);
+      $('lobby-net-status').textContent = '本機同步已就緒，正在啟用跨手機連線…';
+      if (typeof Peer === 'undefined') {
+        $('lobby-net-status').textContent = '離線／單機模式（可加 AI 或同分頁測試）';
+        return;
+      }
+      try {
+        const peer = new Peer(PEER_PREFIX + code, {
+          debug: 0,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+          }
+        });
+        app.peer = peer;
+        peer.on('open', () => {
+          $('lobby-net-status').textContent = '✅ 跨手機 WebRTC 自動連線已就緒';
+        });
+        peer.on('connection', (conn) => {
+          conn.on('open', () => { app.conns[conn.peer] = conn; });
+          conn.on('data', (d) => onHostMsg(d, { type: 'peer', conn }));
+          conn.on('close', () => { delete app.conns[conn.peer]; });
+        });
+        peer.on('error', () => {
+          $('lobby-net-status').textContent = '⚠️ 目前網路擋住跨手機連線，請改連手機熱點或 4G/5G';
+        });
+      } catch (_) {}
+    }
+
+    function bcast(msg) {
+      Object.values(app.conns).forEach((c) => { if (c && c.open) try { c.send(msg); } catch (_) {} });
+      if (app.bc) try { app.bc.postMessage({ ...msg, _to: 'player' }); } catch (_) {}
+    }
+
+    function onHostMsg(m, src) {
+      if (m.type === 'join') {
+        if (app.runners.length >= 6) {
+          if (src.type === 'peer') src.conn.send({ type: 'err', msg: '跑道已滿（最多 6 人）' });
+          return;
+        }
+        let r = app.runners.find((x) => x.id === m.pid);
+        if (!r) {
+          r = makeRunner(m.pid, (m.name || '選手').slice(0, 8), app.runners.length, false, false);
+          r.peerId = src.type === 'peer' ? src.conn.peer : null;
+          app.runners.push(r);
+          toast(`🏃 ${r.name} 踏上第 ${r.lane + 1} 跑道！`);
+          SFX.step(520);
+        } else if (src.type === 'peer') {
+          r.peerId = src.conn.peer;
+        }
+        renderLobbyPlayers();
+        syncLobby();
+      }
+      if (m.type === 'input' && app.phase === 'racing') {
+        const r = app.runners.find((x) => x.id === m.pid);
+        if (!r) return;
+        if (m.action === 'L' || m.action === 'R') handleStep(r, m.action);
+        if (m.action === 'J') handleJump(r);
+      }
+    }
+
+    function syncLobby() {
+      bcast({
+        type: 'sync',
+        phase: app.phase,
+        distanceM: app.distanceM,
+        players: (() => {
+          const order = app.runners.slice().sort((a, b) => (b.finished ? 10000 - (b.finishTime || 0) : b.posM) - (a.finished ? 10000 - (a.finishTime || 0) : a.posM));
+          return app.runners.map((r) => ({
+            id: r.id,
+            posM: r.posM,
+            pct: Math.min(100, Math.round((r.posM / app.distanceM) * 100)),
+            rank: order.findIndex((x) => x.id === r.id) + 1,
+            total: app.runners.length,
+            finished: r.finished,
+            finishTime: r.finishTime
+          }));
+        })()
+      });
+    }
+
+    function connectPlayer(code, name) {
+      const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+      if (clean.length !== 4) { showJoinErr('請輸入 4 碼房號！'); return; }
+      const nm = (name || '').trim().slice(0, 8) || '神秘跑者';
+      app.role = 'player';
+      app.roomCode = clean;
+      let pid = '';
+      try { pid = localStorage.getItem('pr_pid') || ''; } catch (_) {}
+      if (!pid) {
+        pid = 'p-' + Math.random().toString(36).slice(2, 8);
+        try { localStorage.setItem('pr_pid', pid); } catch (_) {}
+      }
+      app.me.id = pid;
+      app.me.name = nm;
+      $('join-err').classList.add('hidden');
+      cleanNet();
+      setupBC(clean, false);
+
+      let connected = false;
+      const sendJoin = () => {
+        const msg = { type: 'join', pid, name: nm, _to: 'host' };
+        if (app.hostConn && app.hostConn.open) try { app.hostConn.send(msg); } catch (_) {}
+        if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
+      };
+      setTimeout(() => { if (!connected) sendJoin(); }, 150);
+
+      if (typeof Peer !== 'undefined') {
+        try {
+          const peer = new Peer({
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+              ]
+            }
+          });
+          app.peer = peer;
+          peer.on('open', () => {
+            const c = peer.connect(PEER_PREFIX + clean, { reliable: true });
+            app.hostConn = c;
+            c.on('open', sendJoin);
+            c.on('data', (d) => { connected = true; onPlayerMsg(d); });
+          });
+        } catch (_) {}
+      }
+    }
+
+    function showJoinErr(t) {
+      const el = $('join-err');
+      el.textContent = t;
+      el.classList.remove('hidden');
+    }
+
+    function sendCtrlInput(action) {
+      if (navigator.vibrate) navigator.vibrate(18);
+      if (action === 'L' || action === 'R') {
+        app.me.nextHint = action === 'L' ? 'R' : 'L';
+        updateCtrlHints();
+        SFX.step(action === 'L' ? 240 : 300);
+      } else {
+        SFX.jump();
+      }
+      const msg = { type: 'input', pid: app.me.id, action, _to: 'host' };
+      if (app.hostConn && app.hostConn.open) try { app.hostConn.send(msg); } catch (_) {}
+      if (app.bc) try { app.bc.postMessage(msg); } catch (_) {}
+    }
+
+    function updateCtrlHints() {
+      $('ctrl-left').classList.toggle('next-hint', app.me.nextHint === 'L');
+      $('ctrl-right').classList.toggle('next-hint', app.me.nextHint === 'R');
+    }
+
+    function onPlayerMsg(m) {
+      if (m.type === 'err') { showJoinErr(m.msg); return; }
+      if (m.type === 'sync') {
+        showView('view-ctrl');
+        $('ctrl-player-name').textContent = app.me.name;
+        const meData = (m.players || []).find((p) => p.id === app.me.id);
+        $('ctrl-dist').textContent = meData ? (`#${meData.rank}/${meData.total} • ${meData.pct}%`) : '0%';
+        const statusMap = {
+          lobby: '等待主持人鳴槍起跑…',
+          countdown: '預備——各就各位！',
+          racing: '狂按左右腳衝刺！遇欄按跳！',
+          finished: meData && meData.finishTime ? `完賽！成績 ${meData.finishTime.toFixed(2)}s` : '比賽結束！'
+        };
+        $('ctrl-status').textContent = statusMap[m.phase] || '';
+        updateCtrlHints();
+      }
+    }
+
+    // ==================== RUNNER FACTORY & TRACK ====================
+    function makeRunner(id, name, lane, isBot, isLocal) {
+      return {
+        id,
+        name,
+        color: LANE_COLORS[lane % LANE_COLORS.length],
+        lane,
+        isBot,
+        isLocal,
+        posM: 0,
+        speed: 0,
+        lastFoot: null,
+        combo: 0,
+        stumbleT: 0,
+        jumpY: 0,
+        jumpVy: 0,
+        finished: false,
+        finishTime: null,
+        stride: 0,
+        aiTimer: 0.1 + Math.random() * 0.15,
+        hitHurdles: new Set()
+      };
+    }
+
+    function buildTrack() {
+      app.hurdles = [];
+      const spacing = app.distanceM <= 100 ? 22 : (app.distanceM <= 200 ? 28 : 36);
+      for (let d = 24; d < app.distanceM - 12; d += spacing) {
+        app.hurdles.push({ posM: d });
+      }
+      app.gels = [];
+      for (let d = 18; d < app.distanceM - 15; d += 34) {
+        app.gels.push({
+          posM: d + Math.floor(Math.random() * 6),
+          lane: Math.floor(Math.random() * Math.max(1, app.runners.length)),
+          collectedBy: new Set()
+        });
+      }
+      app.particles = [];
+      app.floatTexts = [];
+    }
+
+    function spawnParticles(x, y, color, count = 6) {
+      for (let i = 0; i < count; i++) {
+        app.particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 140 - 40,
+          vy: -Math.random() * 110 - 20,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          size: 3 + Math.random() * 3.5,
+          color
+        });
+      }
+    }
+
+    function spawnFloat(runner, text, color) {
+      app.floatTexts.push({ lane: runner.lane, posM: runner.posM, text, color, life: 0.85, maxLife: 0.85 });
+    }
+
+    // ==================== GAME ACTIONS ====================
+    function handleStep(r, foot) {
+      if (app.phase !== 'racing' || r.finished || r.stumbleT > 0) return;
+      if (r.lastFoot === null || r.lastFoot !== foot) {
+        r.lastFoot = foot;
+        r.combo = Math.min(20, r.combo + 1);
+        const comboBonus = Math.min(4.2, r.combo * 0.26);
+        r.speed = Math.min(13.8 + (r.combo >= 8 ? 1.8 : 0), r.speed + 1.55 + comboBonus * 0.16);
+        if (r.isLocal) {
+          SFX.step(foot === 'L' ? 230 : 290);
+          highlightFootButtons(foot === 'L' ? 'R' : 'L');
+        }
+      } else {
+        // Double same foot -> slight stumble
+        r.combo = 0;
+        r.stumbleT = 0.28;
+        r.speed = Math.max(1.2, r.speed * 0.52);
+        if (r.isLocal) {
+          SFX.stumble();
+          spawnFloat(r, '卡腳！', '#fb7185');
+        }
+      }
+    }
+
+    function handleJump(r) {
+      if (app.phase !== 'racing' || r.finished || r.jumpY > 1) return;
+      r.jumpVy = 310;
+      if (r.isLocal) SFX.jump();
+    }
+
+    function highlightFootButtons(next) {
+      $('btn-foot-l').classList.toggle('next-hint', next === 'L');
+      $('btn-foot-r').classList.toggle('next-hint', next === 'R');
+    }
+
+    function startSoloRace() {
+      app.role = 'solo';
+      app.runners = [
+        makeRunner('me', '你（台灣代表）', 0, false, true),
+        makeRunner('b1', BOT_NAMES[0], 1, true, false),
+        makeRunner('b2', BOT_NAMES[1], 2, true, false),
+        makeRunner('b3', BOT_NAMES[2], 3, true, false)
+      ];
+      $('solo-controls').classList.remove('hidden');
+      beginRaceSequence();
+    }
+
+    function startHostRace() {
+      if (app.runners.length === 0) {
+        app.runners.push(makeRunner('host-p1', '房主選手', 0, false, true));
+        app.runners.push(makeRunner('bot-1', BOT_NAMES[0], 1, true, false));
+      } else if (app.runners.length === 1) {
+        app.runners.push(makeRunner('bot-1', BOT_NAMES[0], 1, true, false));
+      }
+      // Make first non-bot runner controllable locally as backup
+      const firstHuman = app.runners.find((r) => !r.isBot);
+      if (firstHuman) firstHuman.isLocal = true;
+      $('solo-controls').classList.toggle('hidden', !firstHuman);
+      beginRaceSequence();
+    }
+
+    function beginRaceSequence() {
+      if (app.countdownTimer) clearInterval(app.countdownTimer);
+      if (app.rafId) cancelAnimationFrame(app.rafId);
+
+      app.runners.forEach((r, idx) => {
+        r.lane = idx;
+        r.posM = 0;
+        r.speed = 0;
+        r.lastFoot = null;
+        r.combo = 0;
+        r.stumbleT = 0;
+        r.jumpY = 0;
+        r.jumpVy = 0;
+        r.finished = false;
+        r.finishTime = null;
+        r.stride = 0;
+        r.hitHurdles = new Set();
+      });
+
+      buildTrack();
+      app.raceTime = 0;
+      app.camM = 0;
+      app.phase = 'countdown';
+      app.countdown = 3;
+
+      $('race-dist-badge').textContent = app.distanceM + 'M';
+      $('race-timer').textContent = '00.00s';
+      $('race-speed-badge').textContent = '0.0 m/s';
+      $('race-combo-badge').classList.add('hidden');
+      $('finish-overlay').classList.add('hidden');
+      $('countdown-overlay').classList.remove('hidden');
+      $('countdown-text').textContent = '3';
+      highlightFootButtons('L');
+
+      showView('view-race');
+      resizeCanvas();
+      SFX.cd();
+      syncLobby();
+
+      app.lastTs = performance.now();
+      app.rafId = requestAnimationFrame(loop);
+
+      app.countdownTimer = setInterval(() => {
+        app.countdown -= 1;
+        if (app.countdown > 0) {
+          $('countdown-text').textContent = String(app.countdown);
+          SFX.cd();
+        } else if (app.countdown === 0) {
+          $('countdown-text').textContent = 'GO!';
+          SFX.go();
+          app.phase = 'racing';
+          syncLobby();
+        } else {
+          clearInterval(app.countdownTimer);
+          app.countdownTimer = null;
+          $('countdown-overlay').classList.add('hidden');
+        }
+      }, 750);
+    }
+
+    // ==================== SIMULATION & RENDER ====================
+    let canvas, ctx, cw = 800, ch = 360;
+    function resizeCanvas() {
+      canvas = $('game-canvas');
+      if (!canvas) return;
+      const wrap = $('canvas-wrap');
+      const rect = wrap.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = Math.max(320, rect.width);
+      ch = Math.max(260, rect.height);
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    let lastSyncTs = 0;
+    function loop(ts) {
+      const dt = Math.min(0.05, Math.max(0.001, (ts - app.lastTs) / 1000));
+      app.lastTs = ts;
+
+      update(dt);
+      draw();
+
+      if (app.role === 'host' && app.phase === 'racing' && ts - lastSyncTs > 260) {
+        syncLobby();
+        lastSyncTs = ts;
+      }
+
+      app.rafId = requestAnimationFrame(loop);
+    }
+
+    function update(dt) {
+      if (app.phase === 'racing') {
+        app.raceTime += dt;
+        $('race-timer').textContent = app.raceTime.toFixed(2).padStart(5, '0') + 's';
+
+        let allDone = true;
+        app.runners.forEach((r) => {
+          if (r.finished) return;
+          allDone = false;
+
+          // AI driver
+          if (r.isBot) {
+            r.aiTimer -= dt;
+            if (r.aiTimer <= 0) {
+              const foot = r.lastFoot === 'L' ? 'R' : 'L';
+              handleStep(r, foot);
+              r.aiTimer = 0.13 + Math.random() * 0.11;
+            }
+            // AI hurdle jump
+            const ahead = app.hurdles.find((h) => h.posM > r.posM && h.posM - r.posM < 3.6);
+            if (ahead && r.jumpY === 0 && Math.random() < 0.18) handleJump(r);
+          }
+
+          if (r.stumbleT > 0) r.stumbleT = Math.max(0, r.stumbleT - dt);
+
+          // Natural friction
+          r.speed = Math.max(0, r.speed - dt * 5.2);
+          if (r.speed < 2.2 && r.combo > 0) r.combo = Math.max(0, r.combo - dt * 4);
+
+          // Move forward
+          r.posM = Math.min(app.distanceM, r.posM + r.speed * dt);
+          r.stride += r.speed * dt * 2.1;
+
+          // Jump physics
+          if (r.jumpY > 0 || r.jumpVy > 0) {
+            r.jumpY += r.jumpVy * dt;
+            r.jumpVy -= 920 * dt;
+            if (r.jumpY <= 0) { r.jumpY = 0; r.jumpVy = 0; }
+          }
+
+          // Hurdle collisions
+          app.hurdles.forEach((h) => {
+            if (Math.abs(r.posM - h.posM) < 0.85 && !r.hitHurdles.has(h.posM)) {
+              r.hitHurdles.add(h.posM);
+              if (r.jumpY < 18) {
+                r.stumbleT = 0.38;
+                r.combo = 0;
+                r.speed *= 0.38;
+                if (r.isLocal) SFX.stumble();
+                spawnFloat(r, '撞欄！', '#fb7185');
+              } else {
+                r.speed = Math.min(15.5, r.speed + 1.6);
+                if (r.isLocal) SFX.gel();
+                spawnFloat(r, '完美跨欄 +加速!', '#facc15');
+              }
+            }
+          });
+
+          // Energy gels
+          app.gels.forEach((g) => {
+            if (g.lane === r.lane && !g.collectedBy.has(r.id) && Math.abs(r.posM - g.posM) < 1.2) {
+              g.collectedBy.add(r.id);
+              r.speed = Math.min(16, r.speed + 2.4);
+              if (r.isLocal) SFX.gel();
+              spawnFloat(r, '⚡ 能量膠!', '#2ee6b8');
+            }
+          });
+
+          // Check finish
+          if (r.posM >= app.distanceM && !r.finished) {
+            r.finished = true;
+            r.finishTime = app.raceTime;
+          }
+        });
+
+        // Update local HUD
+        const localR = app.runners.find((r) => r.isLocal) || app.runners[0];
+        if (localR) {
+          $('race-speed-badge').textContent = localR.speed.toFixed(1) + ' m/s';
+          const cb = $('race-combo-badge');
+          if (localR.combo >= 4) {
+            cb.classList.remove('hidden');
+            cb.textContent = `🔥 ${localR.combo} 連擊加速`;
+          } else {
+            cb.classList.add('hidden');
+          }
+        }
+
+        // End race once all finished OR local player finished + small wait
+        if (allDone) {
+          finishRace();
+        }
+      }
+
+      // Update particles & floating texts
+      app.particles = app.particles.filter((p) => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 320 * dt;
+        p.life -= dt;
+        return p.life > 0;
+      });
+      app.floatTexts = app.floatTexts.filter((f) => {
+        f.life -= dt;
+        return f.life > 0;
+      });
+    }
+
+    function finishRace() {
+      app.phase = 'finished';
+      SFX.win();
+      if (typeof confetti === 'function') confetti({ particleCount: 110, spread: 80, origin: { y: 0.6 } });
+
+      const ranked = app.runners.slice().sort((a, b) => (a.finishTime || 999) - (b.finishTime || 999));
+      const localR = app.runners.find((r) => r.isLocal);
+      let isNewRecord = false;
+      if (localR && localR.finishTime) {
+        isNewRecord = saveBest(app.distanceM, localR.finishTime);
+        updateBestBar();
+      }
+
+      $('finish-title').textContent = ranked[0].isLocal ? '🎉 你奪得冠軍！' : `🥇 冠軍：${ranked[0].name}`;
+      $('finish-subtitle').textContent = isNewRecord ? `🔥 刷新 ${app.distanceM}M 個人最佳紀錄！` : `${app.distanceM}M 比賽完賽成績`;
+      $('finish-list').innerHTML = ranked.map((r, i) => `
+        <div class="flex items-center justify-between px-4 py-2.5 rounded-2xl ${i === 0 ? 'bg-amber-400/20 border border-amber-300/50' : 'bg-white/8'}">
+          <div class="flex items-center gap-2.5 font-black text-sm">
+            <span class="text-lg">${['🥇','🥈','🥉','4️⃣','5️⃣','6️⃣'][i] || (i + 1)}</span>
+            <span class="w-3 h-3 rounded-full" style="background:${r.color}"></span>
+            <span>${r.name}</span>
+          </div>
+          <span class="font-mono font-black text-amber-300 text-sm">${(r.finishTime || app.raceTime).toFixed(2)}s</span>
+        </div>`).join('');
+
+      $('finish-overlay').classList.remove('hidden');
+      syncLobby();
+    }
+
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, cw, ch);
+
+      // Camera smoothly follows the player's controlled character all the way to the finish line
+      const localRunner = app.runners.find((r) => r.isLocal);
+      const focusM = localRunner ? localRunner.posM : app.runners.reduce((mx, r) => Math.max(mx, r.posM), 0);
+      const viewSpanM = 40; // meters visible across screen width
+      const anchorRatio = localRunner ? 0.34 : 0.6;
+      const targetCamM = Math.max(0, Math.min(app.distanceM - viewSpanM + 10, focusM - viewSpanM * anchorRatio));
+      app.camM += (targetCamM - app.camM) * 0.16;
+      const camStartM = app.camM;
+      const mToX = (m) => ((m - camStartM) / viewSpanM) * (cw - 80) + 52;
+
+      // Sky & Stadium Stands
+      const skyH = ch * 0.28;
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, skyH);
+      skyGrad.addColorStop(0, '#091124');
+      skyGrad.addColorStop(1, '#1d3557');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, cw, skyH);
+
+      // Stadium lights
+      for (let i = 0; i < 4; i++) {
+        const lx = cw * (0.14 + i * 0.24);
+        ctx.fillStyle = 'rgba(255, 240, 180, 0.12)';
+        ctx.beginPath();
+        ctx.moveTo(lx - 18, 0);
+        ctx.lineTo(lx + 18, 0);
+        ctx.lineTo(lx + 65, skyH + 30);
+        ctx.lineTo(lx - 65, skyH + 30);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Crowd dots (animated slightly during racing)
+      const crowdRows = 3;
+      for (let row = 0; row < crowdRows; row++) {
+        const ry = skyH - 28 + row * 9;
+        for (let cx = 8; cx < cw; cx += 14) {
+          const bounce = app.phase === 'racing' ? Math.sin(app.raceTime * 10 + cx * 0.2 + row) * 1.5 : 0;
+          ctx.fillStyle = (cx + row) % 3 === 0 ? '#f472b6' : ((cx + row) % 2 === 0 ? '#facc15' : '#60a5fa');
+          ctx.fillRect(cx, ry + bounce, 6, 5);
+        }
+      }
+
+      // Track Surface
+      const trackTop = skyH;
+      const trackH = ch - skyH - 26;
+      const laneCount = Math.max(4, app.runners.length);
+      const laneH = trackH / laneCount;
+
+      ctx.fillStyle = '#c2410c';
+      ctx.fillRect(0, trackTop, cw, trackH);
+
+      // Alternating subtle lane tint + lines
+      for (let i = 0; i < laneCount; i++) {
+        const ly = trackTop + i * laneH;
+        if (i % 2 === 1) {
+          ctx.fillStyle = 'rgba(0,0,0,0.08)';
+          ctx.fillRect(0, ly, cw, laneH);
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.62)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, ly);
+        ctx.lineTo(cw, ly);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(0, trackTop + trackH);
+      ctx.lineTo(cw, trackTop + trackH);
+      ctx.stroke();
+
+      // Distance Markers
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = 'bold 11px sans-serif';
+      for (let m = 0; m <= app.distanceM; m += 10) {
+        const x = mToX(m);
+        if (x < -30 || x > cw + 30) continue;
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, trackTop);
+        ctx.lineTo(x, trackTop + trackH);
+        ctx.stroke();
+        ctx.fillText(m + 'm', x + 3, ch - 8);
+      }
+
+      // Finish Line Checkered Tape
+      const fx = mToX(app.distanceM);
+      if (fx > -20 && fx < cw + 40) {
+        const sq = 8;
+        for (let y = trackTop; y < trackTop + trackH; y += sq) {
+          const odd = Math.floor((y - trackTop) / sq) % 2 === 0;
+          ctx.fillStyle = odd ? '#ffffff' : '#0f172a';
+          ctx.fillRect(fx, y, sq, sq);
+          ctx.fillStyle = odd ? '#0f172a' : '#ffffff';
+          ctx.fillRect(fx + sq, y, sq, sq);
+        }
+      }
+
+      // Energy Gels
+      app.gels.forEach((g) => {
+        const x = mToX(g.posM);
+        if (x < -20 || x > cw + 20) return;
+        const y = trackTop + (g.lane + 0.55) * laneH;
+        const anyLeft = app.runners.some((r) => r.lane === g.lane && !g.collectedBy.has(r.id));
+        if (!anyLeft) return;
+        ctx.font = '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡', x, y + Math.sin(performance.now() * 0.008) * 3);
+      });
+
+      // Hurdles
+      app.hurdles.forEach((h) => {
+        const x = mToX(h.posM);
+        if (x < -20 || x > cw + 20) return;
+        for (let i = 0; i < app.runners.length; i++) {
+          const baseY = trackTop + (i + 0.8) * laneH;
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(x - 3, baseY - 22, 6, 22);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(x - 4, baseY - 22, 8, 6);
+        }
+      });
+
+      // Runners
+      app.runners.forEach((r) => {
+        const x = mToX(r.posM);
+        const baseY = trackTop + (r.lane + 0.82) * laneH;
+        const y = baseY - r.jumpY * 0.55;
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath();
+        ctx.ellipse(x, baseY + 2, 13, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Speed aura when high combo
+        if (r.combo >= 8 && app.phase === 'racing') {
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - 28, y - 22);
+          ctx.lineTo(x - 10, y - 22);
+          ctx.moveTo(x - 34, y - 14);
+          ctx.lineTo(x - 14, y - 14);
+          ctx.stroke();
+        }
+
+        // Stylized runner figure
+        const swing = Math.sin(r.stride) * (r.speed > 0.5 ? 10 : 1);
+        ctx.save();
+        ctx.translate(x, y);
+        if (r.stumbleT > 0) ctx.rotate(-0.28);
+
+        // Legs
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.lineTo(-swing, -1);
+        ctx.moveTo(0, -14);
+        ctx.lineTo(swing, -1);
+        ctx.stroke();
+
+        // Torso jersey
+        ctx.fillStyle = r.color;
+        ctx.beginPath();
+        ctx.roundRect(-8, -31, 16, 19, 6);
+        ctx.fill();
+
+        // Arms
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -27);
+        ctx.lineTo(swing * 0.9, -18);
+        ctx.moveTo(0, -27);
+        ctx.lineTo(-swing * 0.9, -18);
+        ctx.stroke();
+
+        // Head
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(0, -39, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Headband
+        ctx.fillStyle = r.isLocal ? '#facc15' : r.color;
+        ctx.fillRect(-8, -43, 16, 3.5);
+
+        ctx.restore();
+
+        // Name tag
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = r.isLocal ? '#fef08a' : '#ffffff';
+        ctx.fillText(r.name, x, y - 53);
+      });
+
+      // Floating callouts
+      app.floatTexts.forEach((f) => {
+        const x = mToX(f.posM);
+        const y = trackTop + (f.lane + 0.35) * laneH - (1 - f.life / f.maxLife) * 28;
+        ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, x, y);
+        ctx.globalAlpha = 1;
+      });
+    }
+
+    // ==================== LOBBY RENDERING ====================
+    function openHostLobby() {
+      app.role = 'host';
+      app.phase = 'lobby';
+      app.roomCode = genCode();
+      app.runners = [makeRunner('host-me', '房主（我）', 0, false, true)];
+      $('lobby-code').textContent = app.roomCode;
+      $('hdr-room').textContent = '房號 ' + app.roomCode;
+      $('hdr-room').classList.remove('hidden');
+
+      const qr = $('qr-container');
+      qr.innerHTML = '';
+      const url = getJoinUrl(app.roomCode);
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qr, { text: url || ('PARTYRUN:' + app.roomCode), width: 152, height: 152, colorDark: '#0b132b', colorLight: '#ffffff' });
+      }
+      renderLobbyPlayers();
+      showView('view-lobby');
+      startHostNet(app.roomCode);
+    }
+
+    function getJoinUrl(code) {
+      try {
+        if (window.location.href.startsWith('http')) {
+          const u = new URL(window.location.href);
+          u.searchParams.set('room', code);
+          return u.toString();
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function renderLobbyPlayers() {
+      $('lobby-count').textContent = `${app.runners.length} / 6`;
+      const box = $('lobby-players');
+      if (!app.runners.length) {
+        box.innerHTML = `<div class="col-span-full flex flex-col items-center justify-center border-2 border-dashed border-white/15 rounded-2xl py-8 text-slate-400 text-sm font-bold">等待手機掃碼加入，或按「+ AI 選手」先試跑！</div>`;
+        return;
+      }
+      box.innerHTML = app.runners.map((r, i) => `
+        <div class="animate-pop glass rounded-2xl p-3 flex items-center gap-3 border border-white/15">
+          <span class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-slate-950" style="background:${r.color}">${i + 1}</span>
+          <div class="min-w-0">
+            <div class="font-black text-sm truncate">${r.name}</div>
+            <div class="text-[11px] text-slate-300 font-bold">${r.isBot ? '🤖 AI 選手' : '📱 手機已連線'}</div>
+          </div>
+        </div>`).join('');
+    }
+
+    // ==================== EVENTS ====================
+    function wire() {
+      document.querySelectorAll('.dist-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const d = parseInt(btn.getAttribute('data-dist'), 10);
+          app.distanceM = d;
+          document.querySelectorAll('.dist-chip').forEach((b) => {
+            b.classList.toggle('selected', parseInt(b.getAttribute('data-dist'), 10) === d);
+          });
+        });
+      });
+
+      $('btn-home').addEventListener('click', () => {
+        if (app.rafId) cancelAnimationFrame(app.rafId);
+        if (app.countdownTimer) clearInterval(app.countdownTimer);
+        cleanNet();
+        app.role = 'landing';
+        app.phase = 'idle';
+        $('hdr-room').classList.add('hidden');
+        showView('view-landing');
+      });
+
+      $('btn-play-solo').addEventListener('click', startSoloRace);
+      $('btn-host-party').addEventListener('click', openHostLobby);
+      $('btn-join-party').addEventListener('click', () => showView('view-join'));
+      $('btn-join-back').addEventListener('click', () => showView('view-landing'));
+      $('btn-join-go').addEventListener('click', () => connectPlayer($('join-code').value, $('join-name').value));
+
+      $('btn-add-bot').addEventListener('click', () => {
+        if (app.runners.length >= 6) { toast('跑道已滿（最多 6 人）'); return; }
+        const name = BOT_NAMES[app.runners.length % BOT_NAMES.length];
+        app.runners.push(makeRunner('bot-' + Date.now() + '-' + Math.random(), name, app.runners.length, true, false));
+        SFX.step(480);
+        renderLobbyPlayers();
+      });
+
+      $('btn-copy-url').addEventListener('click', () => {
+        const u = getJoinUrl(app.roomCode) || ('派對狂奔王 房號：' + app.roomCode);
+        if (navigator.clipboard) navigator.clipboard.writeText(u).then(() => toast('已複製連結！直接貼到 LINE 群組邀朋友吧！')).catch(() => toast('房號：' + app.roomCode));
+        else toast('房號：' + app.roomCode);
+      });
+
+      $('btn-lobby-start').addEventListener('click', startHostRace);
+      $('btn-race-restart').addEventListener('click', () => app.role === 'solo' ? startSoloRace() : beginRaceSequence());
+      $('btn-finish-again').addEventListener('click', () => app.role === 'solo' ? startSoloRace() : beginRaceSequence());
+      $('btn-race-exit').addEventListener('click', () => {
+        if (app.rafId) cancelAnimationFrame(app.rafId);
+        if (app.countdownTimer) clearInterval(app.countdownTimer);
+        if (app.role === 'host') { app.phase = 'lobby'; showView('view-lobby'); syncLobby(); }
+        else showView('view-landing');
+      });
+      $('btn-finish-lobby').addEventListener('click', () => {
+        if (app.role === 'host') { app.phase = 'lobby'; showView('view-lobby'); syncLobby(); }
+        else showView('view-landing');
+      });
+
+      // Solo controls
+      const getLocalRunner = () => app.runners.find((r) => r.isLocal);
+      const fireLocal = (act) => {
+        const r = getLocalRunner();
+        if (!r) return;
+        if (act === 'L' || act === 'R') handleStep(r, act);
+        if (act === 'J') handleJump(r);
+      };
+      $('btn-foot-l').addEventListener('pointerdown', (e) => { e.preventDefault(); fireLocal('L'); });
+      $('btn-foot-r').addEventListener('pointerdown', (e) => { e.preventDefault(); fireLocal('R'); });
+      $('btn-jump').addEventListener('pointerdown', (e) => { e.preventDefault(); fireLocal('J'); });
+
+      // Remote phone controller buttons
+      $('ctrl-left').addEventListener('pointerdown', (e) => { e.preventDefault(); sendCtrlInput('L'); });
+      $('ctrl-right').addEventListener('pointerdown', (e) => { e.preventDefault(); sendCtrlInput('R'); });
+      $('ctrl-jump').addEventListener('pointerdown', (e) => { e.preventDefault(); sendCtrlInput('J'); });
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        if (app.phase !== 'racing') return;
+        if (e.repeat) return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') fireLocal('L');
+        else if (e.code === 'ArrowRight' || e.code === 'KeyD') fireLocal('R');
+        else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); fireLocal('J'); }
+      });
+
+      $('btn-mute').addEventListener('click', () => {
+        app.muted = !app.muted;
+        $('mute-icon').textContent = app.muted ? '🔇' : '🔊';
+      });
+      $('btn-fullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      });
+
+      window.addEventListener('resize', () => {
+        if (!$('view-race').classList.contains('hidden')) resizeCanvas();
+      });
+    }
+
+    window.addEventListener('load', () => {
+      updateBestBar();
+      wire();
+      try {
+        const room = new URLSearchParams(window.location.search).get('room');
+        if (room) {
+          $('join-code').value = room.toUpperCase().slice(0, 4);
+          showView('view-join');
+        }
+      } catch (_) {}
+    });
+  })();
+  </script>
+</body>
+</html>
