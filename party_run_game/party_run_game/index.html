@@ -101,7 +101,7 @@
         <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-300 flex items-center justify-center text-xl shadow-lg">🏃</span>
         <div class="leading-tight text-left hidden sm:block">
           <div class="font-black text-base tracking-wide">派對狂奔王</div>
-          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v3.1 全螢幕跑道版</div>
+          <div class="text-[11px] text-teal-300 font-semibold">PartyRun v3.2 全場總覽版</div>
         </div>
       </button>
       <span id="hdr-room" class="hidden px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black tracking-widest"></span>
@@ -310,7 +310,7 @@
           </button>
         </div>
         <div class="text-center text-[11px] text-slate-300 font-bold pb-0.5">
-          💡 左右交替快按加速，畫面會跟著你的角色跑到終點！
+          💡 左右交替快按加速，整個賽道從起點到終點一目了然！
         </div>
       </div>
     </section>
@@ -831,13 +831,9 @@
 
       const players = m.players || [];
       const distM = m.distanceM || 100;
-      const meP = players.find((p) => p.id === app.me.id) || players[0];
-      const focusM = meP ? meP.posM : 0;
-      const spanM = 34;
-      const targetCam = Math.max(0, Math.min(distM - spanM + 6, focusM - spanM * 0.34));
-      if (focusM < 1) ctrlCamM = 0;
-      else ctrlCamM += (targetCam - ctrlCamM) * 0.35;
-      const toX = (pos) => ((pos - ctrlCamM) / spanM) * (w - 40) + 28;
+      const padL = 22;
+      const padR = 26;
+      const toX = (pos) => padL + (pos / Math.max(1, distM)) * (w - padL - padR);
 
       // Sky
       const skyH = h * 0.24;
@@ -869,7 +865,8 @@
       // Distance labels
       g.fillStyle = 'rgba(255,255,255,0.8)';
       g.font = 'bold 10px sans-serif';
-      for (let d = 0; d <= distM; d += 10) {
+      const ctrlStep = distM <= 100 ? 20 : (distM <= 200 ? 50 : 100);
+      for (let d = 0; d <= distM; d += ctrlStep) {
         const x = toX(d);
         if (x < -20 || x > w + 20) continue;
         g.strokeStyle = 'rgba(255,255,255,0.16)';
@@ -1308,15 +1305,10 @@
       if (!ctx) return;
       ctx.clearRect(0, 0, cw, ch);
 
-      // Camera smoothly follows the player's controlled character all the way to the finish line
-      const localRunner = app.runners.find((r) => r.isLocal);
-      const focusM = localRunner ? localRunner.posM : app.runners.reduce((mx, r) => Math.max(mx, r.posM), 0);
-      const viewSpanM = 40; // meters visible across screen width
-      const anchorRatio = localRunner ? 0.34 : 0.6;
-      const targetCamM = Math.max(0, Math.min(app.distanceM - viewSpanM + 10, focusM - viewSpanM * anchorRatio));
-      app.camM += (targetCamM - app.camM) * 0.16;
-      const camStartM = app.camM;
-      const mToX = (m) => ((m - camStartM) / viewSpanM) * (cw - 80) + 52;
+      // Fixed full-track overview: entire race (0m start line to finish tape) fits on screen so no runner ever leaves view
+      const padL = Math.max(32, Math.min(54, cw * 0.05));
+      const padR = Math.max(36, Math.min(58, cw * 0.055));
+      const mToX = (m) => padL + (m / Math.max(1, app.distanceM)) * (cw - padL - padR);
 
       // Sky & Stadium Stands
       const skyH = ch * 0.28;
@@ -1381,7 +1373,8 @@
       // Distance Markers
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.font = 'bold 11px sans-serif';
-      for (let m = 0; m <= app.distanceM; m += 10) {
+      const markerStep = app.distanceM <= 100 ? 10 : (app.distanceM <= 200 ? 25 : 50);
+      for (let m = 0; m <= app.distanceM; m += markerStep) {
         const x = mToX(m);
         if (x < -30 || x > cw + 30) continue;
         ctx.strokeStyle = 'rgba(255,255,255,0.18)';
@@ -1519,37 +1512,9 @@
         ctx.globalAlpha = 1;
       });
 
-      // Live full-field mini progress bar (top center below HUD)
-      const mmW = Math.min(cw - 40, 420);
-      const mmX = (cw - mmW) / 2;
-      const mmY = Math.max(48, skyH - 22);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.beginPath();
-      ctx.roundRect(mmX, mmY, mmW, 10, 5);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // Finish flag dot
-      ctx.font = '12px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('🏁', mmX + mmW - 6, mmY + 9);
-
-      app.runners.forEach((r) => {
-        const pct = Math.max(0, Math.min(1, r.posM / Math.max(1, app.distanceM)));
-        const dx = mmX + pct * mmW;
-        ctx.fillStyle = r.color;
-        ctx.beginPath();
-        ctx.arc(dx, mmY + 5, r.isLocal ? 6.5 : 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = r.isLocal ? '#fef08a' : '#ffffff';
-        ctx.lineWidth = r.isLocal ? 2 : 1;
-        ctx.stroke();
-      });
     }
 
-    // ==================== LOBBY RENDERING ====================
+    // ==================== LOBBY RENDERING    // ==================== LOBBY RENDERING ====================
     function openHostLobby() {
       app.role = 'host';
       app.phase = 'lobby';
